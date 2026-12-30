@@ -97,7 +97,9 @@ function list(){
     const r=g[0], recent=g.slice(0,7),wins=[0,1].map(i=>recent.filter(v=>winner(v)===i).length);
     const stats='近 '+recent.length+' 次 · 淘宝更省 '+wins[0]+' 次，美团更省 '+wins[1]+' 次';
     const hint=r.automatic?'历史统计':wins[0]===wins[1]?'两边都看看':'可先看'+platforms[Number(wins[1]>wins[0])];
-    items+='<article><div class="row"><div class="storeline"><span class="storeicon">'+art('store')+'</span><div><h3>'+h(r.shop)+'</h3><div class="minor">'+h(r.dish)+'</div></div></div>'+btn('autoChoose:'+r.t,'设为常查','light')+'</div><div class="stats">'+stats+'<b>'+hint+'</b></div></article>';
+    const sameMeal=prefs&&r.shop===prefs.shop&&r.dish===prefs.dish;
+    const choose=sameMeal?btn('autoRun','立即查价','light'):btn('autoChoose:'+r.t,'设为常查','light');
+    items+='<article><div class="row"><div class="storeline"><span class="storeicon">'+art('store')+'</span><div><h3>'+h(r.shop)+'</h3><div class="minor">'+h(r.dish)+'</div></div></div>'+choose+'</div><div class="stats">'+stats+'<b>'+hint+'</b></div></article>';
    }
  } else {
    items=records.map(r=>{
@@ -194,6 +196,11 @@ root.addEventListener('input',e=>{
  if(e.target.id==='autoOn'){
    $('[data-do="autoSave"]').textContent=ready()&&e.target.checked?'保存并查价':'保存这份餐';return;
  }
+ if((e.target.id==='branch'||e.target.id==='food')&&prefs){
+   // A previously granted empty-cart choice belongs to one shop and dish.
+   $('#autoAdd').checked=false;
+   return;
+ }
  const field=e.target.dataset.field;
  if(e.target.id==='confirm'){d.confirm=e.target.checked;$('#error').textContent='';return}
  if(!field)return;
@@ -216,7 +223,7 @@ document.addEventListener('click',e=>{
  case 'view':if(r){home=false;current=r;tab=0;showForm=false;render()}break;
  case 'reuse':case 'edit':
    if(!r)break;
-   if(action==='reuse'&&r.automatic){
+   if(action==='reuse'&&(nativeAuto||r.automatic)){
      if(prefs&&r.shop===prefs.shop&&r.dish===prefs.dish)startPrice();
      else editMeal(r);
      break;

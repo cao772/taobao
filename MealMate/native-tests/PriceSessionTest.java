@@ -58,6 +58,11 @@ public final class PriceSessionTest {
         check("wait".equals(b.step(order("16.75")).type));
         check("quote".equals(b.step(order("16.75")).type) && a.confirmedCents-b.confirmedCents == 215);
 
+        PriceSession grouped = atPreview(1);
+        List<AutoRoute.Node> block = page("确认外卖订单\n配送地址\n" + AREA + "\n立即配送\n"
+                + SHOP + "\n" + DISH + "\n×1\n实付\n¥\n18\n.90\n提交订单¥18.90");
+        check("wait".equals(grouped.step(block).type));
+        check("quote".equals(grouped.step(block).type) && grouped.confirmedCents == 1890);
         PriceSession changing = atPreview(0);
         for (int i=0; i<7; i++)
             check((i==6 ? "stop" : "wait").equals(changing.step(order("20.0"+i)).type));

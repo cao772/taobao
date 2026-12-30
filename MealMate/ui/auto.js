@@ -7,6 +7,7 @@ let runTimer,expiryTimer,awaitingPermission=0;
 const clean=(s,min,max)=>typeof s==='string'&&s.trim().length>=min&&s.length<=max&&!/[\x00-\x1f\x7f-\x9f\u200b-\u200f\u2028-\u202e\ufeff]/.test(s);
 function validPrefs(p){
  return p&&clean(p.shop,3,40)&&clean(p.dish,2,50)&&clean(p.area,3,20)&&!/[0-9０-９]{7}/.test(p.area)
+   &&!/^(送至|配送地址|收货地址|收餐地址|收货信息|配送至|送到|送达地址)/.test(p.area.trim())
    &&typeof p.allowAdd==='boolean'&&typeof p.enabled==='boolean';
 }
 try{
@@ -34,7 +35,7 @@ function saveMeal(){
  const v={shop:$('#branch').value.trim(),dish:$('#food').value.trim(),area:$('#area').value.trim(),
   enabled:$('#autoOn').checked,allowAdd:$('#autoAdd').checked};
  if(!validPrefs(v)){
-   $('#autoWarn').textContent='请填写完整店名、单品和至少三个字的收货点短语，不要填电话或详细地址。';return;
+   $('#autoWarn').textContent='请填完整店名、单品名和至少三个字的收货点名称。只写地点，不要带“收货地址”、电话或门牌。';return;
  }
  if(!putPrefs(v))return;
  draftPrefs={...v};configuring=false;

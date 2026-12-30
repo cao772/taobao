@@ -46,6 +46,11 @@ final class AutoRoute {
             "搜索店铺或商品", "搜索商家、商品", "搜索商家/商品", "搜索外卖商家或商品"};
     private static final String[] ADD = {"+", "加购", "加入购物车", "加入餐袋", "添加到购物车"};
     private static final String[] CHECKOUT = {"去结算", "结算"};
+    // Markers only. Never include a submit control in the action allowlist.
+    private static final String AMOUNT = "(?:0|[1-9][0-9]{0,3})(?:[.][0-9]{1,2})?";
+    private static final Pattern LINES = Pattern.compile("[\\r\\n]+");
+    private static final Pattern SUBMIT = Pattern.compile(
+            "(?:提交订单|提交并支付|确认下单)(?::?(?:¥" + AMOUNT + "元?|" + AMOUNT + "元))?");
     private static final Pattern RISK = Pattern.compile(
             "验证码|登录|登陆|安全验证|验证身份|身份验证|人机验证|滑块|滑动验证|请完成验证|拖动拼图|"
             + "访问.{0,3}频繁|操作.{0,3}频繁|请求.{0,3}频繁|过于频繁|稍后重试|稍后再试|限流|风险提示|存在风险|账号异常|账户异常|"
@@ -66,7 +71,8 @@ final class AutoRoute {
             "(?:购物车|餐袋|已选商品|已选购|已选|共)(?:内|中|里)?(?:已选)?(?:共)?[:，,]?(\\d+)(?:件|份|个)(?:商品|餐品)?");
     private static final Pattern QUANTITY = Pattern.compile("(?:[xX×]|数量:?|已选)(\\d+)(?:份|件)?");
     private static final Pattern ROW_DETAIL = Pattern.compile(
-            "(?:原价|券后|折后|特价)?¥?[0-9]+(?:[.][0-9]+)?元?|(?:月售|已售|好评率|评分|销量)[:：]?[0-9]+(?:[.][0-9]+)?(?:%|\\+|份|件)?");
+            "(?:原价|券后价?|折后价?|特价|现价)?:?¥?[0-9]+(?:[.][0-9]{1,2})?元?"
+            + "|(?:月售|已售|好评率|评分|销量):?[0-9]+(?:[.][0-9]+)?万?\\+?(?:%|份|件)?");
     private static final Pattern LOADING = Pattern.compile("加载中|正在加载|请稍候|正在搜索|正在刷新");
     private static final Pattern SPACE = Pattern.compile("[\\s\\p{Z}\\u200B-\\u200F\\uFEFF]+");
 
@@ -101,6 +107,26 @@ final class AutoRoute {
 
     static boolean isSearchLabel(String compactText) {
         return oneOf(compactText, FIELD) || oneOf(compactText, SEARCH);
+    }
+
+    static boolean checkoutTitle(String normalized) {
+        return oneOf(normalized, "确认订单", "订单确认", "核对订单", "填写订单", "确认外卖订单");
+    }
+
+    static boolean checkoutSubmit(String normalized) {
+        return SUBMIT.matcher(normalized).matches();
+    }
+
+    // Read-only checkout markers may be grouped in a multiline description.
+    // Do not split navigation targets: actions still need a single exact label.
+    static boolean hasCheckoutMarker(String raw) {
+        if (raw.isEmpty()) return false;
+        for (String line : LINES.split(raw)) {
+            String t = norm(line);
+            if (checkoutTitle(t) || t.startsWith("提交订单") || t.startsWith("提交并支付")
+                    || t.startsWith("确认下单")) return true;
+        }
+        return false;
     }
 
     static boolean isSensitiveField(String text) {
@@ -233,12 +259,22 @@ final class AutoRoute {
         }
 
         boolean finalPage() {
-            for (String t : text) {
-                if (t.equals("提交订单") || t.equals("提交并支付") || t.equals("确认下单")) return true;
+            boolean title = false, details = false;
+            for (int i = 0; i < nodes.size(); i++) {
+                Node n = nodes.get(i);
+                if (n.editable || text[i].isEmpty()) continue;
+                boolean grouped = n.text.indexOf('\n') >= 0 || n.text.indexOf('\r') >= 0;
+                String[] lines = grouped ? LINES.split(n.text) : null;
+                for (int j = 0; j < (grouped ? lines.length : 1); j++) {
+                    String value = grouped ? norm(lines[j]) : text[i];
+                    if (checkoutSubmit(value)) return true;
+                    if (checkoutTitle(value)) title = true;
+                    if (oneOf(value, "立即支付", "去支付", "确认支付", "确认并支付", "立即下单",
+                            "配送地址", "收货地址", "配送时间", "尽快送达", "立即送出", "立即配送",
+                            "立即送达", "尽快配送", "预计送达")) details = true;
+                }
             }
-            return has("确认订单", "订单确认", "核对订单", "填写订单", "确认外卖订单") &&
-                    has("立即支付", "去支付", "确认支付", "确认并支付", "立即下单", "配送地址",
-                            "收货地址", "配送时间", "尽快送达", "立即送出", "立即配送", "预计送达");
+            return title && details;
         }
     }
 
@@ -281,15 +317,23 @@ final class AutoRoute {
         if (scrolled && s.signature == oldFrame) return waitFor("等待列表更新");
         scrolled = false;
 
+        if (s.contains(OTHER_SEARCH)) return stop("当前为地址或个人信息页面");
+        boolean hints = s.has("历史搜索", "搜索历史", "搜索发现", "热门搜索", "猜你想搜", "搜索建议");
         int title = s.uniqueText(shop);
+        boolean results = s.has("综合排序", "距离优先", "距离最近", "全部商家");
         boolean inMenu = s.has(CHECKOUT) || s.has("清空购物车", "点菜", "点餐", "已选商品")
                 || s.contains(EMPTY) || s.contains(COUNT);
-        if (phase == Phase.MENU || phase == Phase.ADDED || (title >= 0 && inMenu)) {
+        if (phase == Phase.MENU || phase == Phase.ADDED || (title >= 0 && inMenu && !results)) {
             if (title == -2) return stop("门店名称重复");
             if (title < 0 || !inMenu) {
                 pendingAdd = -1;
                 return waitFor("等待门店与购物车信息");
             }
+            // Search results can expose a store card with dishes and cart controls.
+            int field = s.editor();
+            boolean shopSearch = field >= 0 && oneOf(s.text[field], "搜索店内商品", "搜索店内菜品", "店内搜索");
+            if (hints || results || (field != -1 && !shopSearch))
+                return waitFor("等待进入独立门店页面");
             if (phase != Phase.ADDED && phase != Phase.MENU) {
                 phase = Phase.MENU;
                 idle = scrolls = 0;
@@ -299,9 +343,7 @@ final class AutoRoute {
         if (phase == Phase.OPENING || phase == Phase.BACK) return waitFor("等待目标菜单");
         if (inMenu && title < 0 && (s.has(CHECKOUT) || s.contains(EMPTY))) return waitFor("未找到指定分店");
 
-        if (s.contains(OTHER_SEARCH)) return stop("当前为地址或个人信息页面");
-        boolean hints = s.has("历史搜索", "搜索历史", "搜索发现", "热门搜索", "猜你想搜", "搜索建议");
-        boolean list = s.has("综合排序", "综合", "距离优先", "距离最近", "筛选", "商家", "店铺", "全部商家");
+        boolean list = results || s.has("综合", "筛选", "商家", "店铺");
         int editor = s.editor();
         boolean searched = phase == Phase.RESULTS || (list && !hints);
         if (searched && !hints && title == -2) return stop("结果中有多家同名分店");
@@ -371,24 +413,8 @@ final class AutoRoute {
     // Find controls in the dish's own compact row, never in an adjacent row
     // or the enclosing scroll container. A flat tree cannot prove ownership.
     private static final class Row {
-        int add = -1;
+        int add = -1, container = -1;
         boolean one, conflict, option;
-    }
-
-    // If the plus button is in a sibling group with its own product name,
-    // that group may belong to a different item. Never climb out of that row.
-    private boolean separateProduct(Screen s, int parent, int control, int item) {
-        int group = control;
-        while (group != parent && s.nodes.get(group).parent != parent) group = s.nodes.get(group).parent;
-        if (group == parent || s.inside(item, group)) return false;
-        for (int k = 0; k < s.text.length; k++) {
-            if (!s.inside(k, group)) continue;
-            String t = s.text[k];
-            if (t.isEmpty() || oneOf(t, ADD) || oneOf(t, "-", "−", "减", "减少", "减一份")
-                    || QUANTITY.matcher(t).matches() || t.matches("¥?[0-9]+(?:[.][0-9]+)?元?")) continue;
-            return true;
-        }
-        return false;
     }
 
     private Row row(Screen s, int item, int title) {
@@ -397,15 +423,15 @@ final class AutoRoute {
             Node root = s.nodes.get(parent);
             if (root.parent < 0 || root.scrollable || s.inside(title, parent)) break;
             Row row = new Row();
-            int count = 0, plus = 0;
-            boolean minus = false, numeral = false, extraLabel = false;
+            row.container = parent;
+            int count = 0, plus = 0, minus = -1, numeral = -1, bareNumbers = 0;
+            boolean extraLabel = false;
             for (int j = 0; j < s.text.length; j++) {
                 if (!s.inside(j, parent)) continue;
                 String t = s.text[j];
                 if (oneOf(t, CHECKOUT) || s.nodes.get(j).scrollable || ++count > 36) return new Row();
                 if (OPTION.matcher(t).find()) row.option = true;
                 if (oneOf(t, ADD)) {
-                    if (separateProduct(s, parent, j, item)) row.conflict = true;
                     int button = s.target(j);
                     if (button >= 0 && s.inside(button, parent)) {
                         if (row.add != button) plus++;
@@ -413,21 +439,31 @@ final class AutoRoute {
                     } else row.conflict = true;
                 }
                 boolean subtract = oneOf(t, "-", "−", "减", "减少", "减一份");
-                if (subtract) minus = true;
-                if (t.equals("1")) numeral = true;
+                if (subtract) {
+                    if (minus >= 0) row.conflict = true;
+                    minus = j;
+                }
+                if (t.matches("[0-9]+")) {
+                    bareNumbers++;
+                    if (t.equals("1")) numeral = j;
+                }
                 Matcher quantity = QUANTITY.matcher(t);
                 if (quantity.matches()) {
-                    if (separateProduct(s, parent, j, item)) row.conflict = true;
-                    if ("1".equals(quantity.group(1))) row.one = true;
+                    if ("1".equals(quantity.group(1)) && !row.one) row.one = true;
                     else row.conflict = true;
                 } else if (j != item && !t.isEmpty() && !subtract && !oneOf(t, ADD)
                         && !ROW_DETAIL.matcher(t).matches()) extraLabel = true;
             }
             if (plus > 1) row.conflict = true;
-            if (minus && numeral) row.one = true;
-            if (minus && !row.one) row.conflict = true;
-            // A flat group containing another unclassified label may put the only
-            // "+" next to a different dish, even if there is no nested product row.
+            if (minus >= 0 && !row.one) {
+                // A bare "1" could be part of a price. Only trust the complete stepper.
+                int group = s.nodes.get(minus).parent;
+                if (bareNumbers == 1 && numeral >= 0 && row.add >= 0
+                        && s.nodes.get(numeral).parent == group && s.nodes.get(row.add).parent == group)
+                    row.one = true;
+                else row.conflict = true;
+            }
+            // Inspect the whole candidate row, including flat and nested siblings.
             if (extraLabel && (row.add >= 0 || row.one)) row.conflict = true;
             if (row.one || row.add >= 0 || row.option || row.conflict) return row;
         }
@@ -440,7 +476,9 @@ final class AutoRoute {
             if (EMPTY.matcher(t).matches()) empty = true;
             Matcher count = COUNT.matcher(t);
             if (!count.matches()) continue;
-            if ("0".equals(count.group(1))) empty = true;
+            if ("0".equals(count.group(1))) {
+                if (!t.startsWith("共")) empty = true;
+            }
             else if ("1".equals(count.group(1))) one = true;
             else return stop("购物车含多件商品，未做更改");
         }
@@ -463,8 +501,21 @@ final class AutoRoute {
             return phase == Phase.ADDED ? waitFor("核对加购结果") : scroll(s, "查找指定单品");
         }
         Row row = row(s, item, title);
+        if (singleLine && row.one) return stop("单品数量重复，无法核对");
         if (singleLine) row.one = true;
         if (row.option || row.conflict) return stop("商品规格、数量或加购按钮不明确");
+        // A single "已选1件" inside the dish row is not independent cart evidence.
+        // A separate quantity outside that row could belong to another selected item.
+        for (int j = 0; j < s.text.length; j++) {
+            if (j == item) continue;
+            String text = s.text[j];
+            boolean inRow = row.container >= 0 && s.inside(j, row.container);
+            if (COUNT.matcher(text).matches()) {
+                if (inRow) return stop("缺少独立的购物车数量");
+            } else if (!inRow && QUANTITY.matcher(text).matches()) {
+                return stop("发现其他商品数量，未做更改");
+            }
+        }
         if (row.one && empty) return stop("商品与购物车状态不一致");
         if (checkout >= 0 && row.one && one) {
             return click(Phase.CHECKOUT, checkout, "查看待付金额");
@@ -475,6 +526,7 @@ final class AutoRoute {
             return waitFor("等待核对购物车中的单品和数量");
         }
         if (!allowAdd) return stop("空购物车，未开启允许加购");
+        if (!s.has("点餐", "点菜", "点单", "菜单", "全部菜品")) return waitFor("等待确认门店点餐页");
         if (row.add < 0) return waitFor("等待单品的独立加购按钮");
         if (pendingAdd != row.add || addFrame != s.signature || addTick + 1 != ticks) {
             pendingAdd = row.add;

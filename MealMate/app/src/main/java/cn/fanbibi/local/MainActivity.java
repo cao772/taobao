@@ -302,9 +302,12 @@ public final class MainActivity extends Activity {
     @Override protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         if (launcher(intent)) setIntent(intent);
-        initialLaunch.set(false);
         skipReturn = !launcher(intent);
-        notifyOpen = launcher(intent) && !PriceService.hasResult() && !PriceService.running();
+        // A warm launcher intent may arrive before the accessibility service is
+        // reconnected. Give it the same one-shot, focus-aware gate as a cold start.
+        notifyOpen = false;
+        initialLaunch.set(!skipReturn && !busy && pickSlot == -1 && queuedShots == null
+                && !PriceService.hasResult() && !PriceService.running());
         if (PriceService.running()) PriceService.cancel(false);
         if (web != null) receiveShare(intent);
     }
@@ -469,12 +472,8 @@ public final class MainActivity extends Activity {
         super.onSaveInstanceState(state);
     }
 
-    @Override protected void onRestart() {
-        super.onRestart();
-        notifyOpen = !skipReturn && !busy && pickSlot == -1 && queuedShots == null
-                && !PriceService.running() && !PriceService.hasResult();
-    }
-
+    // Resuming from the lock screen or a different app is not a launcher intent.
+    // Only onCreate/onNewIntent may arm a desktop lookup.
     @Override protected void onResume() {
         super.onResume();
         resumed = true;

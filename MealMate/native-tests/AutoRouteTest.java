@@ -218,6 +218,82 @@ public final class AutoRouteTest {
         expect(r,unknownCount,"wait");
         expect(r,menu(false),"click",10);
     }
+    private static void rowOwnership() {
+        List<Node> valid = menu(true);
+        valid.add(n(4,"月售100+份"));
+        valid.add(n(4,"好评率98%"));
+        valid.add(n(4,"原价￥26.00"));
+        valid.add(n(4,"券后价 ¥19.9"));
+        AutoRoute r = route(true);
+        expect(r,valid,"wait");
+        expect(r,valid,"click",6);
+        for (String other : new String[]{"清汤面","宫保鸡丁×1","双人套餐","选规格"}) {
+            List<Node> mixed = menu(false);
+            mixed.add(n(4,other));
+            noOperation(route(true),mixed);
+        }
+        for (String other : new String[]{"综合排序","搜索历史","选择收货地址"}) {
+            List<Node> results = menu(true);
+            results.add(n(0,other));
+            noOperation(route(true),results);
+        }
+        List<Node> incomplete = menu(true);
+        incomplete.set(2,n(0,""));
+        noOperation(route(true),incomplete);
+        incomplete = menu(true);
+        incomplete.set(7,n(0,"共0件"));
+        noOperation(route(true),incomplete);
+        List<Node> mixed = menu(false);
+        mixed.add(n(4,"2"));
+        noOperation(route(true),mixed);
+        mixed = menu(false);
+        mixed.set(8,n(4,""));
+        mixed.add(n(8,"1"));
+        noOperation(route(true),mixed);
+        mixed = menu(false);
+        mixed.set(7,n(4,""));
+        mixed.set(8,n(4,""));
+        mixed.set(9,n(4,"已选1件"));
+        noOperation(route(true),mixed);
+        mixed = menu(false);
+        mixed.add(n(0,"×1"));
+        noOperation(route(true),mixed);
+        mixed = menu(true);
+        mixed.add(n(0,"×1"));
+        noOperation(route(true),mixed);
+    }
+
+    private static void readOnlyCheckout() {
+        List<Node> grouped = page(n(0,"填写订单\n收货地址\n立即配送\n实付 ¥18.90\n提交订单 ¥18.90"));
+        if (!AutoRoute.hasCheckoutMarker(grouped.get(1).text)) throw new AssertionError("Ignored order");
+        AutoRoute restored = route(true);
+        expect(restored,grouped,"back");
+        expect(restored,menu(false),"click",10);
+        expect(restored,grouped,"quote");
+        AutoRoute search = route(true);
+        List<Node> results = menu(true);
+        results.set(1,c(0,SHOP));
+        results.add(n(0,"综合排序"));
+        expect(search,results,"click",1);
+        expect(search,results,"wait");
+        List<Node> inside = menu(true);
+        inside.add(e("搜索店内菜品"));
+        expect(search,inside,"wait");
+        expect(search,inside,"click",6);
+        for (String marker : new String[]{"提交订单¥18.9","提交订单 ￥18.90","提交并支付：¥0.01","确认下单19元"}) {
+            AutoRoute r = route(false);
+            expect(r,menu(false),"click",10);
+            List<Node> next = page(n(0,"填写订单"),c(0,marker));
+            expect(r,next,"quote");
+            expect(r,next,"quote");
+        }
+        for (String t : new String[]{"提交订单￥18.999","待提交订单","提交订单并购买会员","立即下单","支付"})
+            if (AutoRoute.checkoutSubmit(t)) throw new AssertionError("Invalid submit marker");
+        checks++;
+        if (!AutoRoute.checkoutTitle("确认外卖订单") || !AutoRoute.checkoutTitle("填写订单")
+                || AutoRoute.checkoutTitle("填写订单备注")) throw new AssertionError("Invalid checkout title");
+        checks++;
+    }
     public static void main(String[] args) {
         endToEnd(0);
         endToEnd(1);
@@ -225,6 +301,8 @@ public final class AutoRouteTest {
         safety();
         lists();
         navigationGuards();
+        rowOwnership();
+        readOnlyCheckout();
         System.out.println("AutoRoute OK (" + checks + " synthetic checks)");
     }
 }

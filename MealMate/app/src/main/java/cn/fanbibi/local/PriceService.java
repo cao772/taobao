@@ -477,10 +477,10 @@ public final class PriceService extends AccessibilityService {
                 sensitive = true;
                 return;
             }
-            if (text.startsWith("提交订单") || text.startsWith("提交并支付")
-                    || text.equals("填写订单") || text.equals("确认外卖订单")
-                    || text.equals("确认下单") || text.equals("确认订单") || text.equals("核对订单")
-                    || text.equals("订单确认") || text.equals("立即支付") || text.equals("去支付")
+            // Use the same read-only markers as the route and amount verifier.
+            // Unknown submit-label variants must still block all clicks.
+            if (AutoRoute.hasCheckoutMarker(raw) || AutoRoute.hasCheckoutMarker(safe(n.getContentDescription()))
+                    || text.equals("立即支付") || text.equals("去支付")
                     || text.equals("立即下单") || text.equals("确认并支付")) checkout = true;
             boolean enabled = n.isEnabled();
             nodes.add(new AutoRoute.Node(parent, raw, enabled && n.isClickable(),

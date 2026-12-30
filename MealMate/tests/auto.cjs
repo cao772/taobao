@@ -12,7 +12,7 @@ function device({allowed=true,launched=true,store=new Map(),now=null}={}){
   isLaunch:()=>launched,isReady:()=>allowed,start:s=>calls.push(JSON.parse(s)),cancel:()=>calls.push('cancel'),
   settings:()=>calls.push('settings'),openApp:i=>calls.push(Number(i))
  }};
- const field=id=>elements[id]||=( {open:false,textContent:'',value:'',innerHTML:'',addEventListener(){},focus(){},showModal(){this.open=true},close(){this.open=false}} );
+ const field=id=>elements[id]||=( {open:false,textContent:'',value:'',innerHTML:'',addEventListener(type,f){this[type]=f},focus(){},showModal(){this.open=true},close(){this.open=false}} );
  const context=vm.createContext({
   Date:Clock,window,document:{hidden:false,querySelector:field,addEventListener(type,f){docEvents[type]=f}},
   localStorage:{getItem:k=>store.get(k)||null,setItem:(k,v)=>store.set(k,v),removeItem:k=>store.delete(k)},
@@ -30,7 +30,7 @@ function device({allowed=true,launched=true,store=new Map(),now=null}={}){
   window.onPriceState({running,slot:1,p:prices,status:['已读到','未核实'],at})
  }
  const get=()=>field('#root').innerHTML;
- return {store,calls,tick,load,setup,reply,get,run,tap,window,go:()=>soon.splice(0).forEach(f=>f()),allow(){allowed=true},revoke(){allowed=false}};
+ return {field,store,calls,tick,load,setup,reply,get,run,tap,window,go:()=>soon.splice(0).forEach(f=>f()),allow(){allowed=true},revoke(){allowed=false}};
 }
 const a=device();a.load();a.go();assert.match(a.get(),/常点的一餐/);assert.doesNotMatch(a.get(),/示例比价|选两张结算截图|其他方式比价/);
 assert.equal(a.calls.length,0);a.setup(true,true);assert.equal(a.calls.length,1);
@@ -55,6 +55,26 @@ const share=device({launched:false});share.store.set(auto,a.store.get(auto));sha
 const paused=device();paused.store.set(auto,b.store.get(auto));paused.load();paused.go();assert.equal(paused.calls.length,0);
 
 const flight='fanbibi.inflight.v1',t=1789123456789;
+// Tapping a known meal never opens a screenshot or manual entry form.
+const repeat=device({now:t});repeat.load();repeat.go();repeat.setup(true,true);
+repeat.reply([1850,2060],[t,t]);repeat.tap('nav:1');
+assert.match(repeat.get(),/data-do="autoRun"/);assert.doesNotMatch(repeat.get(),/设为常查|截图/);
+repeat.tick(2000);repeat.tap('autoRun');assert.equal(repeat.calls.length,2);
+assert.equal(repeat.calls[1].allowAdd,true);assert.doesNotMatch(repeat.get(),/18[.]50/);
+repeat.tap('autoStop');repeat.tap('autoEdit');
+for (const id of ['food','branch']){
+ repeat.field('#autoAdd').checked=true;
+ repeat.field('#root').input({target:{id}});
+ assert.equal(repeat.field('#autoAdd').checked,false);
+}
+repeat.field('#area').value='收货地址';repeat.tap('autoSave');
+assert.match(repeat.field('#autoWarn').textContent,/只写地点/);assert.equal(repeat.calls.length,3);
+const oldRecord=JSON.parse(repeat.store.get(key))[0];
+oldRecord.automatic=false;oldRecord.dish='另一份餐';
+const restored=device({store:new Map([[auto,repeat.store.get(auto)],[key,JSON.stringify([oldRecord])]]),launched:false});
+restored.load();restored.go();restored.tap('nav:2');restored.tap('reuse:'+t);
+assert.match(restored.get(),/常点的一餐/);assert.doesNotMatch(restored.get(),/截图/);
+assert.equal(restored.run('draftPrefs.allowAdd'),false);assert.equal(restored.calls.length,0);
 const state=(requestAt,p=[2230,1950],at=[requestAt,requestAt])=>
  ({running:false,requestAt,slot:1,p,at,status:['已核对','已核对']});
 const first=device({now:t});first.load();first.go();first.setup(true,false);
