@@ -36,3 +36,27 @@ jobs:
         run: |
           gradle --no-daemon --console=plain :app:assembleDebug
           test -s app/build/outputs/apk/debug/app-debug.apk
+      - name: Verify signature and check the merged permissions
+        run: |
+          set -euo pipefail
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          cd app/build/outputs/apk/debug
+          "$tools/apksigner" verify app-debug.apk
+          "$tools/aapt" dump permissions app-debug.apk > permissions.txt
+          cat permissions.txt
+          if grep -Eq "android.permission.(INTERNET|QUERY_ALL_PACKAGES|READ_SMS|READ_CONTACTS|READ_MEDIA_IMAGES|RECORD_AUDIO|READ_EXTERNAL_STORAGE)'" permissions.txt; then
+            echo "Unexpected runtime or network permission" >&2
+            exit 1
+          fi
+          sha256sum app-debug.apk > SHA256SUMS
+          cat SHA256SUMS
+      - name: Preserve the debug build for device checks
+        uses: actions/upload-artifact@v4
+        with:
+          name: fanbibi-debug
+          retention-days: 14
+          if-no-files-found: error
+          path: |
+            MealMate/app/build/outputs/apk/debug/app-debug.apk
+            MealMate/app/build/outputs/apk/debug/SHA256SUMS
+            MealMate/app/build/outputs/apk/debug/permissions.txt

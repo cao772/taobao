@@ -27,3 +27,7 @@ bash android-mac.sh build
 - 仅为个人本地实验工程。未完成应用商店审核或平台适用性验证。涉及分发时需单独核对官方政策。
 
 [Android 服务生命周期](https://developer.android.com/reference/android/accessibilityservice/AccessibilityService) · [Google Play 相关政策](https://support.google.com/googleplay/android-developer/answer/10964491) · [Android Gradle Plugin](https://developer.android.com/build/releases/past-releases/agp-8-8-0-release-notes) · [Gradle 校验](https://gradle.org/release-checksums/)
+
+## 临时构建产物
+
+GitHub Actions 中的 FanBiBi Android 工作流验证签名、检查合并后的敏感权限，成功后短期保留 fanbibi-debug 调试产物 14 天。它包含调试 APK、SHA256SUMS 和权限列表。请先核对分支与提交，再用 `shasum -a 256 -c SHA256SUMS` 校验。持续调试优先用同一台 Mac 本地构建，以便以后用相同签名更新。不同运行环境的临时调试签名可能不同，不能用来覆盖已有安装；不要为此直接卸载应用。
