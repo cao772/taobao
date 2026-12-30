@@ -54,7 +54,10 @@ public final class MainActivity extends Activity {
     private final AtomicBoolean initialLaunch = new AtomicBoolean();
     private volatile boolean interactive;
     private boolean notifyOpen, notifyReady, skipReturn;
-    private String deferredStart;
+    private String deferredStart, delivering;
+    // A restored task after process death is a new launch. A configuration
+    // change in the same process must not start a second comparison.
+    private static final long PROCESS = android.os.SystemClock.elapsedRealtimeNanos();
     private static WeakReference<MainActivity> current = new WeakReference<>(null);
     // WebView's JS timer can run before onPageFinished or window focus. Either this
     // callback or isLaunch() may claim the first opening, never both.
@@ -68,9 +71,13 @@ public final class MainActivity extends Activity {
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         current = new WeakReference<>(this);
-        initialLaunch.set(state == null && launcher(getIntent()) && !PriceService.hasResult()
-                && !PriceService.running());
-        if (state != null) pickSlot = state.getInt("pickSlot", -1);
+        if (state != null) {
+            pickSlot = state.getInt("pickSlot", -1);
+            skipReturn = state.getBoolean("skipReturn");
+        }
+        boolean fresh = state == null || state.getLong("process") != PROCESS;
+        initialLaunch.set(fresh && launcher(getIntent()) && pickSlot == -1 && !skipReturn
+                && !PriceService.hasResult() && !PriceService.running());
         if (Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(false);
         try {
             loadUI();
@@ -97,7 +104,7 @@ public final class MainActivity extends Activity {
             String s;
             while ((s = reader.readLine()) != null) html.append(s).append('\n');
         }
-        // Only the packaged document is trusted to call the two native methods.
+        // Only the packaged document is trusted to call the native bridge.
         String policy = "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; "
                 + "img-src data: blob:; font-src data:; style-src 'unsafe-inline'; "
                 + "script-src 'unsafe-inline'; form-action 'none'; base-uri 'none'; frame-src 'none'\">";
@@ -294,6 +301,7 @@ public final class MainActivity extends Activity {
 
     @Override protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
+        if (launcher(intent)) setIntent(intent);
         initialLaunch.set(false);
         skipReturn = !launcher(intent);
         notifyOpen = launcher(intent) && !PriceService.hasResult() && !PriceService.running();
@@ -409,8 +417,21 @@ public final class MainActivity extends Activity {
             initialLaunch.set(false);
             notifyOpen = false;
             deferredStart = null;
-            String result = PriceService.takeResult();
-            web.evaluateJavascript("window.onPriceState && window.onPriceState(" + result + ")", null);
+            // Keep the final payload in the service until this particular WebView
+            // acknowledges it. Android can destroy the activity while the platform
+            // is in front, even between evaluation and its callback.
+            String result = PriceService.peekResult();
+            if (delivering != result) {
+                delivering = result;
+                WebView destination = web;
+                destination.evaluateJavascript("!!(window.onFanResult && window.onFanResult("
+                        + result + "))", ack -> {
+                    if (web != destination || delivering != result || current.get() != this) return;
+                    delivering = null;
+                    if ("true".equals(ack)) PriceService.ackResult(result);
+                    else notice("查价结果未能显示，请重新打开饭比比。");
+                });
+            }
         }
         if (deferredStart != null && !PriceService.running()) {
             String json = deferredStart;
@@ -443,6 +464,8 @@ public final class MainActivity extends Activity {
 
     @Override protected void onSaveInstanceState(Bundle state) {
         state.putInt("pickSlot", pickSlot);
+        state.putBoolean("skipReturn", skipReturn);
+        state.putLong("process", PROCESS);
         super.onSaveInstanceState(state);
     }
 

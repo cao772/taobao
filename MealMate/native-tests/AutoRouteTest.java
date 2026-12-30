@@ -188,12 +188,43 @@ public final class AutoRouteTest {
         first.add(list());
         noOperation(route(true),first);
     }
+    private static void navigationGuards() {
+        noOperation(route(true),page(c(0,"搜索")));
+        noOperation(route(true),page(e(""),c(0,"搜索")));
+        noOperation(route(true),page(e("搜索"),c(0,"搜索"),n(0,"搜索历史")));
+        noOperation(route(true),page(e(""),c(0,"搜索"),n(0,"输入收货地址")));
+        expect(route(true),page(e("搜索商家、商品"),c(0,"搜索")),"input",1);
+        AutoRoute r = route(true);
+        expect(r,page(c(0,"淘宝闪购")),"click",1);
+        expect(r,page(c(0,"搜索")),"click",1);
+        noOperation(r,page(e(""),c(0,"搜索"),n(0,"选择配送地址")));
+        if (!AutoRoute.isSensitiveField("请填写备 注") || AutoRoute.isSensitiveField("搜索商家")
+                || !AutoRoute.isSearchLabel("搜索外卖商家或商品") || AutoRoute.isSearchLabel("搜索地址"))
+            throw new AssertionError("unexpected field classification");
+        checks++;
+        for (String order : new String[]{"填写订单","确认外卖订单"})
+            expect(route(false),page(n(0,order),n(0,"收货地址")),"back");
+
+        List<Node> mixed = menu(true);
+        mixed.add(6,n(4,"宫保鸡丁"));
+        noOperation(route(true),mixed);
+        r = route(true);
+        expect(r,menu(true),"wait");
+        expect(r,page(n(0,"核对订单")),"wait");
+        expect(r,menu(true),"wait");
+        expect(r,menu(true),"click",6);
+        List<Node> unknownCount = menu(false);
+        unknownCount.set(9,n(0,""));
+        expect(r,unknownCount,"wait");
+        expect(r,menu(false),"click",10);
+    }
     public static void main(String[] args) {
         endToEnd(0);
         endToEnd(1);
         reentry();
         safety();
         lists();
+        navigationGuards();
         System.out.println("AutoRoute OK (" + checks + " synthetic checks)");
     }
 }

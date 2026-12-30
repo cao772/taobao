@@ -7,6 +7,7 @@ import android.content.Intent;
 import android.graphics.Color;
 import android.graphics.PixelFormat;
 import android.graphics.drawable.GradientDrawable;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -42,8 +43,7 @@ public final class PriceService extends AccessibilityService {
             + "|确认付款|确认支付|指纹支付|刷脸支付|支付验证|订单已提交|订单已生成|下单成功|风控|短信校验|安全校验|请完成验证");
     private static final Pattern FORBIDDEN_TARGET = Pattern.compile(
             "支付|付款|提交|下单|购买|买单|立即买|抢购|确认订单|结算并|开通|授权|绑定|删除|清空|充值|退款|领券|修改地址");
-    private static final Pattern NAV = Pattern.compile(
-            "淘宝闪购|外卖|美团外卖|搜索|搜索商家或商品|搜索商品或店铺|搜索店铺|搜索商家|搜一搜|搜索一下|去结算|结算");
+    private static final Pattern NAV = Pattern.compile("淘宝闪购|外卖|美团外卖|去结算|结算");
     private static final Pattern ADD = Pattern.compile("[+]|加购|加入购物车|加入餐袋|添加到购物车");
     private static volatile PriceService connected;
     private static String pending;
@@ -57,10 +57,15 @@ public final class PriceService extends AccessibilityService {
     static boolean isReady() { return connected != null; }
     static boolean running() { return connected != null && connected.job != null; }
     static boolean hasResult() { return pending != null; }
-    static String takeResult() { String out = pending; pending = null; return out; }
+    static String peekResult() { return pending; }
+    static void ackResult(String delivered) {
+        // Reference identity also protects a subsequent run with identical content.
+        if (delivered == pending) pending = null;
+    }
 
     private static final class State {
         int slot;
+        long requestAt;
         final long[] prices = {-1, -1}, at = {0, 0};
         final String[] status = {"待查询", "待查询"};
 
@@ -71,7 +76,8 @@ public final class PriceService extends AccessibilityService {
                 times.put(at[i]);
                 notes.put(status[i]);
             }
-            String json = "{\"running\":" + running + ",\"slot\":" + slot + ",\"p\":" + p
+            String json = "{\"requestAt\":" + requestAt + ",\"running\":" + running
+                    + ",\"slot\":" + slot + ",\"p\":" + p
                     + ",\"at\":" + times + ",\"status\":" + notes + "}";
             if (!running) pending = json;
             MainActivity.priceState(json, !running);
@@ -85,14 +91,15 @@ public final class PriceService extends AccessibilityService {
         final long started = SystemClock.elapsedRealtime();
         long launched;
         String expected = "", previous = "";
-        AutoRoute route;
-        boolean seen, wentBack, added;
-        int quoteFrames, missing, actions;
-        long candidate = -1;
+        PriceSession session;
+        boolean wentBack, added;
+        int actions;
 
         Job(String json) throws Exception {
             if (json == null || json.length() > 850) throw new IllegalArgumentException();
             JSONObject obj = new JSONObject(json);
+            state.requestAt = obj.getLong("requestAt");
+            if (state.requestAt <= 0) throw new IllegalArgumentException();
             shop = field(obj, "shop", 3, 40);
             dish = field(obj, "dish", 2, 50);
             area = field(obj, "area", 3, 20);
@@ -276,10 +283,9 @@ public final class PriceService extends AccessibilityService {
         Job j = job;
         int slot = j.state.slot;
         j.previous = j.expected.isEmpty() ? getPackageName() : j.expected;
-        j.seen = j.wentBack = j.added = false;
-        j.missing = j.actions = j.quoteFrames = 0;
-        j.candidate = -1;
-        j.route = new AutoRoute(slot, j.shop, j.dish, j.allowAdd);
+        j.wentBack = j.added = false;
+        j.actions = 0;
+        j.session = new PriceSession(slot, j.shop, j.dish, j.area, j.allowAdd);
         j.launched = SystemClock.elapsedRealtime();
         progress("正在打开");
         String[] packages = slot == 0 ? new String[]{TAOBAO} : new String[]{TAKEOUT, MEITUAN};
@@ -317,21 +323,16 @@ public final class PriceService extends AccessibilityService {
             long now = SystemClock.elapsedRealtime();
             if (now - j.started >= TOTAL) { finish("查询已超时", true); return; }
             AccessibilityNodeInfo root = getRootInActiveWindow();
-            if (root == null) {
-                if (++j.missing >= 4) finish("当前窗口不可读取，已停止", false);
-                else schedule();
+            PriceSession.Window window = j.session.window(root == null ? null : safe(root.getPackageName()),
+                    j.expected, j.previous, now - j.launched);
+            if (window != PriceSession.Window.READ || root == null) {
+                if (root != null) root.recycle();
+                if (window == PriceSession.Window.WAIT) schedule();
+                else if (window == PriceSession.Window.LEAVE) finish("已离开目标应用，查价停止", false);
+                else finish("当前窗口不可读取，已停止", false);
                 return;
             }
-            j.missing = 0;
             try (Snapshot page = new Snapshot(j.expected)) {
-                String pkg = safe(root.getPackageName());
-                if (!j.expected.equals(pkg)) {
-                    root.recycle();
-                    if (!j.seen && pkg.equals(j.previous) && now - j.launched < 2_800) schedule();
-                    else finish("已离开目标应用，查价停止", false);
-                    return;
-                }
-                j.seen = true;
                 if (now - j.launched >= PER_APP) {
                     root.recycle();
                     sideDone("查询超时");
@@ -340,7 +341,7 @@ public final class PriceService extends AccessibilityService {
                 page.visit(root, -1, 0);
                 if (page.sensitive) { finish("遇到登录、验证或支付，已停止", true); return; }
                 if (page.incomplete) { sideDone("无法安全读取完整页面"); return; }
-                AutoRoute.Action a = j.route.step(page.nodes);
+                AutoRoute.Action a = j.session.step(page.nodes);
                 switch (a.type) {
                     case "stop":
                         if (BLOCK.matcher(a.value).find() || a.value.contains("验证") || a.value.contains("交易状态")) {
@@ -348,25 +349,13 @@ public final class PriceService extends AccessibilityService {
                         } else sideDone(a.value);
                         return;
                     case "quote":
-                        QuoteCheck.Result q = QuoteCheck.inspect(page.nodes, j.shop, j.dish, j.area);
-                        j.quoteFrames++;
-                        if (q.cents >= 0 && j.candidate == q.cents) {
-                            int slot = j.state.slot;
-                            j.state.prices[slot] = q.cents;
-                            j.state.at[slot] = System.currentTimeMillis();
-                            sideDone("已核对结算价");
-                            return;
-                        }
-                        j.candidate = q.cents;
-                        if (j.quoteFrames >= 3) {
-                            sideDone(q.cents >= 0 ? "金额仍在变化，暂不计入" : q.reason);
-                            return;
-                        }
-                        progress("核对结算金额");
-                        break;
+                        int slot = j.state.slot;
+                        j.state.prices[slot] = j.session.confirmedCents;
+                        j.state.at[slot] = System.currentTimeMillis();
+                        sideDone("已核对结算价");
+                        return;
                     case "wait":
-                        j.candidate = -1;
-                        progress(a.value);
+                        if (!a.value.equals(j.state.status[j.state.slot])) progress(a.value);
                         break;
                     case "click":
                     case "back":
@@ -425,7 +414,11 @@ public final class PriceService extends AccessibilityService {
             }
             if ("input".equals(a.type)) {
                 if (!target.isEditable() || check.checkout || !j.shop.equals(a.value)
-                        || FORBIDDEN_TARGET.matcher(compact(label(target))).find()) return false;
+                        || FORBIDDEN_TARGET.matcher(compact(label(target))).find()
+                        || AutoRoute.isSensitiveField(label(target))
+                        || AutoRoute.isSensitiveField(safe(target.getContentDescription()))
+                        || (Build.VERSION.SDK_INT >= 26
+                            && AutoRoute.isSensitiveField(safe(target.getHintText())))) return false;
                 Bundle arg = new Bundle();
                 arg.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, j.shop);
                 return target.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, arg);
@@ -445,7 +438,11 @@ public final class PriceService extends AccessibilityService {
     private static String safe(CharSequence value) { return value == null ? "" : value.toString(); }
     private static String label(AccessibilityNodeInfo n) {
         String text = safe(n.getText()).trim();
-        return text.isEmpty() ? safe(n.getContentDescription()).trim() : text;
+        if (!text.isEmpty()) return text;
+        String description = safe(n.getContentDescription()).trim();
+        if (n.isEditable() && Build.VERSION.SDK_INT >= 26 && description.isEmpty())
+            return safe(n.getHintText()).trim();
+        return description;
     }
     private static final Pattern SPACE = Pattern.compile("[\\s\\p{Z}\\u200B-\\u200F\\uFEFF]+");
     private static String compact(String s) {
@@ -476,8 +473,12 @@ public final class PriceService extends AccessibilityService {
             String raw = label(n);
             if (raw.length() > 2_000) { incomplete = true; return; }
             String text = compact(raw);
-            if (BLOCK.matcher(text).find()) { sensitive = true; return; }
+            if (BLOCK.matcher(text).find() || BLOCK.matcher(compact(safe(n.getContentDescription()))).find()) {
+                sensitive = true;
+                return;
+            }
             if (text.startsWith("提交订单") || text.startsWith("提交并支付")
+                    || text.equals("填写订单") || text.equals("确认外卖订单")
                     || text.equals("确认下单") || text.equals("确认订单") || text.equals("核对订单")
                     || text.equals("订单确认") || text.equals("立即支付") || text.equals("去支付")
                     || text.equals("立即下单") || text.equals("确认并支付")) checkout = true;
@@ -512,7 +513,8 @@ public final class PriceService extends AccessibilityService {
                 if (FORBIDDEN_TARGET.matcher(value).find()
                         || FORBIDDEN_TARGET.matcher(compact(safe(live.get(i).getContentDescription()))).find())
                     return "";
-                if (NAV.matcher(value).matches() || ADD.matcher(value).matches() || value.equals(shop)) {
+                if (NAV.matcher(value).matches() || AutoRoute.isSearchLabel(value)
+                        || ADD.matcher(value).matches() || value.equals(shop)) {
                     if (!approved.isEmpty() && !value.equals(approved)) return "";
                     approved = value;
                 }

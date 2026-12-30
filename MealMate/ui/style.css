@@ -162,5 +162,5 @@ main.autohome{max-width:550px}
 .configfield input::placeholder{font-size:13px}
 #autoWarn:not(:empty){margin:12px 0;color:#ab4817}
 .smallprint{font-size:12px;line-height:1.65;color:#5d7169;margin:12px 0}
-.manualPath{text-align:center;padding-top:5px}.setup .intro{margin-bottom:13px}
+.setup .intro{margin-bottom:13px}
 @media(max-width:375px){.autohead .tag{font-size:10px}.pairline{gap:6px}.setup{padding:16px}.autohead .heroText{max-width:66%}}

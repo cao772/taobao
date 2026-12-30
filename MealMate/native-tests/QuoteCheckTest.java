@@ -35,6 +35,16 @@ public class QuoteCheckTest {
         check(GOOD.replace("实付|￥18.90","实付|18.999"),-1);
         check(GOOD.replace("实付|￥18.90","商品合计 ¥100"),-1);
         check(GOOD.replace("确认订单|","").replace("|提交订单",""),-1);
+        check(GOOD.replace("实付|￥18.90", "实付￥|18|.90"),1890);
+        check(GOOD.replace("实付|￥18.90", "实付|￥|18|.|09"),1809);
+        check(GOOD.replace("实付|￥18.90", "应付款|￥18.|9元"),1890);
+        check(GOOD.replace("实付|￥18.90", "实付|￥18|.900"),-1);
+        check(GOOD.replace("实付|￥18.90", "合计￥25|实付|--"),-1);
+        check(GOOD.replace("实付|￥18.90", "合计￥25|应付￥18|."),-1);
+        check(GOOD.replace("共1件商品", "购物车共2件商品"),-1);
+        check(GOOD.replace("收货地址|青禾大厦东门", "收货地址：青禾大厦东门"),1890);
+        check(GOOD.replace("青禾大厦东门", "青禾大厦西门|备注青禾大厦东门"),-1);
+        check(GOOD.replace("确认订单", "填写订单"),1890);
         System.out.println("QuoteCheck OK ("+count+" cases)");
     }
 }

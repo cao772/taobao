@@ -54,7 +54,8 @@ function receipt(r){
  const table='<table><thead><tr><th>费用</th><th>淘宝闪购</th><th>美团外卖</th></tr></thead><tbody>'+lines.map(([title,...vals])=>'<tr><td>'+title+'</td>'+vals.map(n=>'<td>'+(n<0?'−':'')+cash(Math.abs(n))+'</td>').join('')+'</tr>').join('')+'</tbody></table>';
  const fees='<details class="breakdown"><summary><span>'+icon('note',16)+(r.demo?'已含打包费、配送费和优惠':r.fee.some(Boolean)?'已计入额外买券的费用':'按两边结算实付比较')+'</span><b>明细 '+icon('down',15)+'</b></summary>'+table+'<p>'+(r.demo?'美团多优惠 4 元，配送费再少 0.60 元。示例价格仅用于体验。':'实付金额已计入平台优惠与配送等费用。另买券的花费只加一次。')+'</p></details>';
  let actions='';
- if(!r.demo)actions='<div class="actions">'+(api&&fresh&&w>=0?btn('open:'+w,'打开'+platforms[w]+icon('go',18),'primary'):'')+btn('reuse:'+r.t,'再比这单','light')+btn('edit:'+r.t,'更正金额','linkbtn')+'</div><p class="small">记录时间为确认时间。下单前请复核平台最新应付金额。</p>';
+ if(r.automatic)actions='<div class="actions">'+btn('reuse:'+r.t,'重新自动查价','primary')+'</div><p class="small">这是当时的结算价。重新查价会读取两边的新报价。</p>';
+ else if(!r.demo)actions='<div class="actions">'+(api&&fresh&&w>=0?btn('open:'+w,'打开'+platforms[w]+icon('go',18),'primary'):'')+btn('reuse:'+r.t,'再比这单','light')+btn('edit:'+r.t,'更正金额','linkbtn')+'</div><p class="small">记录时间为确认时间。下单前请复核平台最新应付金额。</p>';
  return head+'<div class="bill">'+info+'<div class="tear"></div>'+rows+fees+actions+'</div></section>';
 }
 function platformInput(i){
@@ -95,7 +96,7 @@ function list(){
    for(const g of groups.values()){
     const r=g[0], recent=g.slice(0,7),wins=[0,1].map(i=>recent.filter(v=>winner(v)===i).length);
     const stats='近 '+recent.length+' 次 · 淘宝更省 '+wins[0]+' 次，美团更省 '+wins[1]+' 次';
-    const hint=wins[0]===wins[1]?'两边都看看':'可先看'+platforms[Number(wins[1]>wins[0])];
+    const hint=r.automatic?'历史统计':wins[0]===wins[1]?'两边都看看':'可先看'+platforms[Number(wins[1]>wins[0])];
     items+='<article><div class="row"><div class="storeline"><span class="storeicon">'+art('store')+'</span><div><h3>'+h(r.shop)+'</h3><div class="minor">'+h(r.dish)+'</div></div></div>'+btn('autoChoose:'+r.t,'设为常查','light')+'</div><div class="stats">'+stats+'<b>'+hint+'</b></div></article>';
    }
  } else {
@@ -104,7 +105,7 @@ function list(){
      return '<article><div class="row"><span class="minor">'+time(r.t)+'</span>'+btn('delete:'+r.t,icon('bin',17),'square','aria-label="删除本条记录"')+'</div><h3>'+h(r.shop||'这份外卖')+'</h3><div class="minor">'+h(r.dish)+'</div><div class="stats">淘宝 '+cash(t[0])+'　美团 '+cash(t[1])+'<b>'+(w<0?'同价':short[w]+'省 '+cash(Math.abs(t[0]-t[1])))+'</b></div><div class="actions">'+btn('view:'+r.t,'查看明细','linkbtn')+btn('reuse:'+r.t,'再比一次','light')+'</div></article>';
    }).join('');
  }
- return '<section class="list"><div class="row"><h2>'+(tab===1?'我的常点':'比价记录')+'</h2>'+(tab===2&&records.length?btn('delete:all','全部清空','linkbtn'):'')+'</div><p class="intro">'+(tab===1?'同名门店和餐品自动归在一起。历史低价仅供参考。':'保留最近 120 次比价，金额包含为这单另付的券费。')+'</p>'+(items||'<div class="empty">'+art('mascot')+'<h3>'+(tab===1?'还没有常点的餐':'还没有比价记录')+'</h3><p>'+(tab===1?'比价时填上门店和餐品，下次就能直接选。':'示例不会计入历史。')+'</p>'+btn('new','比一单 '+icon('go',17),'primary')+'</div>')+'</section>';
+ return '<section class="list"><div class="row"><h2>'+(tab===1?'我的常点':'比价记录')+'</h2>'+(tab===2&&records.length?btn('delete:all','全部清空','linkbtn'):'')+'</div><p class="intro">'+(tab===1?'同名门店和餐品自动归在一起。历史低价仅供参考。':'保留最近 120 次比价，金额包含为这单另付的券费。')+'</p>'+(items||'<div class="empty">'+art('mascot')+'<h3>'+(tab===1?'还没有常点的餐':'还没有比价记录')+'</h3><p>'+(tab===1?'查到两边报价后，常点的餐会显示在这里。':'两边的结算价都核对成功才会记录。')+'</p>'+btn('nav:0','返回比价 '+icon('go',17),'primary')+'</div>')+'</section>';
 }
 function threshold(){
  const field=$('#threshold');if(!field)return;
@@ -120,6 +121,7 @@ function render(scroll=true){
  const head='<header><div class="brand">'+art('bowl')+'饭比比</div>'+nav()+btn('help',icon('help',23),'square','aria-label="使用说明"')+'</header>';
  const mobileActions='<div class="mobile start">'+btn(api?'pick:2':'new',icon(api?'scan':'plus',21)+(api?'选两张结算截图':'比一单'),'primary wide')+(api?btn('new','手动填写或粘贴文字','linkbtn'):'<p class="small">可手填实付或粘贴结算文字</p>')+'</div>';
  if(home&&!tab){root.innerHTML=head+'<main class="single autohome">'+autoHome()+'</main>';if(scroll)window.scrollTo(0,0);return}
+ if(!tab&&!showForm&&current.automatic){root.innerHTML=head+'<main class="single">'+receipt(current)+'</main>';if(scroll)window.scrollTo(0,0);return}
  root.innerHTML=head+'<main class="'+(tab?'single':showForm?'editing':'result')+'">'+(tab?list():'<div class="left">'+receipt(current)+mobileActions+'</div>'+form())+'</main>';
  if($('#more'))$('#more').ontoggle=e=>{if(e.target.isConnected)d.more=e.target.open};
  threshold();
@@ -189,6 +191,9 @@ function back(){
 }
 window.handleAndroidBack=back;
 root.addEventListener('input',e=>{
+ if(e.target.id==='autoOn'){
+   $('[data-do="autoSave"]').textContent=ready()&&e.target.checked?'保存并查价':'保存这份餐';return;
+ }
  const field=e.target.dataset.field;
  if(e.target.id==='confirm'){d.confirm=e.target.checked;$('#error').textContent='';return}
  if(!field)return;
@@ -206,11 +211,16 @@ document.addEventListener('click',e=>{
  switch(action){
  case 'nav':home=true;configuring=false;if(d.editId)d=blank();tab=i;showForm=false;render();break;
  case 'back':case 'close':back();break;
- case 'new':openForm(d.editId?blank():d);break;
+ case 'new':if(sheet.open)sheet.close();openForm(d.editId?blank():d);break;
  case 'templates':tab=1;render();break;
  case 'view':if(r){home=false;current=r;tab=0;showForm=false;render()}break;
  case 'reuse':case 'edit':
    if(!r)break;
+   if(action==='reuse'&&r.automatic){
+     if(prefs&&r.shop===prefs.shop&&r.dish===prefs.dish)startPrice();
+     else editMeal(r);
+     break;
+   }
    const n=blank();n.shop=r.shop;n.dish=r.dish;
    if(action==='edit'){n.editId=r.t;n.p=r.p.map(price);n.fee=r.fee.map(f=>f?price(f):'');n.more=r.fee.some(Boolean)}
    openForm(n);break;
@@ -237,13 +247,13 @@ document.addEventListener('click',e=>{
  case 'photo':modal('核对'+platforms[i],'<img class="fullshot" alt="本次选择的截图" src="'+d.info[i].thumb+'">');break;
  case 'calculate':calculate();break;
  case 'help':
-   if(home){modal('自动查价怎么用','<h3>首次设置常点的一餐</h3><p>先在两边登录并选好相同的收货地址，填写完整分店和无需选规格的单品。收货点短语仅用于在两侧的地址栏中核对，不会帮你修改地址。</p><h3>打开后自动查两边</h3><p>启用系统服务后，按固定步骤在前台查找并核对订单预览。若已允许，只有明确空车时才选入一件。可点停止条终止。不会清空购物车、领取付费券、提交订单或付款。</p><h3>读不到就留空</h3><p>未核对到分店、单份餐品、收货点、即时配送和应付金额时不评价哪家便宜。系统不允许操作或平台未提供相关控件时，查价可能失败。</p><h3>本地数据</h3><p>设置中可移除收货点短语和常查餐品。“记录”可清除本机的比价历史。关闭系统服务可撤销访问权限。</p>'+btn('close','知道了','primary wide'));break}
+   if(home){modal('自动查价怎么用','<h3>首次设置常点的一餐</h3><p>先在两边登录并选好相同的收货地址，填写完整分店和无需选规格的单品。收货点短语仅用于在两侧的地址栏中核对，不会帮你修改地址。</p><h3>打开后自动查两边</h3><p>启用系统服务后，按固定步骤在前台查找并核对订单预览。若已允许，只有明确空车时才选入一件。可点停止条终止。不会清空购物车、领取付费券、提交订单或付款。</p><h3>读不到就留空</h3><p>未核对到分店、单份餐品、收货点、即时配送和应付金额时不评价哪家便宜。系统不允许操作或平台未提供相关控件时，查价可能失败。</p><h3>本地数据</h3><p>设置中可移除收货点短语和常查餐品。“记录”可清除本机的比价历史。关闭系统服务可撤销访问权限。</p>'+btn('close','知道了','primary wide')+btn('new','其他方式比价','linkbtn wide'));break}
    modal('饭比比怎么用','<h3>两边都停在提交订单前</h3><p>选同一分店、餐品规格、份数和收货地址，分别用好优惠券，看含配送和打包的最终实付。</p><h3>核对数字，再比总花费</h3><p>'+(api?'从相册分享两张截图，或在这里选图。识别可能有误，点击小图核对。':'这是离线体验版。可直接填写金额，或粘贴系统相册提取的文字。安卓工程另含选图识别。')+'为这一单单独花钱买的券，记在“额外买券费用”里。已包含在实付里的不用再加。</p><h3>下次少填两项</h3><p>填好门店和餐品后，“常点”会记住它们。再次比价会清空旧金额。当前没有连接平台账号，价格以平台结算页为准。</p><h3>你的记录</h3><p>只在本机保存填写的门店、餐品、金额和时间。截图与粘贴原文不存入历史。可在“记录”清空。不会自动下单或付款。</p>'+btn('close','知道了','primary wide'));break;
  }
 });
 sheet.addEventListener('close',()=>{if(!sheet.open)sheet.replaceChildren()});
 document.addEventListener('visibilitychange',()=>{
- if(!document.hidden)refreshReceipt();
+ if(!document.hidden){refreshReceipt();refreshAuto()}
 });
 render();
-if(nativeAuto)setTimeout(()=>{if(api.isLaunch?.()&&!document.hidden&&home&&!tab)window.onFanOpen()},350);
+if(nativeAuto)setTimeout(()=>{if(!document.hidden&&home&&!tab&&api.isLaunch?.())window.onFanOpen()},350);

@@ -21,13 +21,13 @@ final class QuoteCheck {
     private static final Pattern MONEY = Pattern.compile(
             "^(?:¥|RMB)?(0|[1-9][0-9]{0,3})(?:[.]([0-9]{1,2}))?元?$");
     private static final Pattern LABEL = Pattern.compile(
-            "^(实际支付|实付款|实付|应付款|应付|需支付|还需支付|待支付|支付金额|合计|总计)(?:金额|总额)?[:]?(.{0,23})$");
+            "^(实际支付|实付款|实付|应付款|应付|需支付|还需支付|待支付|支付金额|合计|总计)(?:金额|总额)?[:]?(.*)$");
     private static final Pattern QUANTITY = Pattern.compile(
             "^(?:[xX×*]|数量:?)([0-9]{1,3})(?:件|份|个)?$");
     private static final Pattern COUNT = Pattern.compile(
-            "^(?:共|合计|商品共|共计|共选|已选)([0-9]{1,3})(?:件|份|个)(?:餐品|商品|菜品)?$");
+            "^(?:购物车|餐袋)?(?:共|合计|商品共|共计|共选|已选商品|已选)[:]?([0-9]{1,3})(?:件|份|个|款)(?:餐品|商品|菜品)?$");
     private static final Pattern ADDRESS = Pattern.compile(
-            "^(?:送至|配送地址|收货地址|收餐地址|收货信息|配送至|送到|送达地址)[:]?.*");
+            "^(?:送至|配送地址|收货地址|收餐地址|收货信息|配送至|送到|送达地址)[:]?(.*)$");
     private static final Pattern BLOCK = Pattern.compile(
             "已提交订单|订单已提交|订单已支付|付款成功|支付成功|待付款倒计时|剩余支付时间|"
             + "安全验证|滑块验证|验证码|请先登录|重新登录|到店自取中|当前为自取|已选自取|"
@@ -45,22 +45,35 @@ final class QuoteCheck {
         return Integer.parseInt(m.group(1)) * 100 + (fraction == null ? 0 :
                 Integer.parseInt((fraction + "00").substring(0, 2)));
     }
+
+    // A currency sign and a smaller fractional span are often separate nodes.
+    // Never accept just the integer if the next node starts a fraction.
+    private static int readPrice(List<String> rows, int index, String value) {
+        if (value.isEmpty() && index + 1 < rows.size()) value = rows.get(++index);
+        if (("¥".equals(value) || "RMB".equals(value)) && index + 1 < rows.size())
+            value += rows.get(++index);
+        if (index + 1 < rows.size() && rows.get(index + 1).startsWith("."))
+            value += rows.get(++index);
+        if (value.endsWith(".") && index + 1 < rows.size()) value += rows.get(index + 1);
+        return parse(value);
+    }
     static Result inspect(List<AutoRoute.Node> nodes, String shop, String dish, String area) {
         String branch = norm(shop), food = norm(dish), destination = norm(area);
         if (branch.length() < 3 || food.length() < 2 || destination.length() < 3)
             return reject("请补充完整分店、餐品和收货点");
         List<String> rows = new ArrayList<>();
         for (AutoRoute.Node node : nodes) {
-            if (node.text == null) continue;
+            if (node.text == null || node.editable) continue;
             for (String line : node.text.split("[\\r\\n]+")) {
                 String value = norm(line);
-                if (value.isEmpty() || value.length() > 250) continue;
+                if (value.isEmpty()) continue;
+                if (value.length() > 250) return reject("结算页内容无法分辨");
                 if (BLOCK.matcher(value).find()) return reject("结算条件有变，停止比价");
                 rows.add(value);
             }
         }
         boolean checkout = false, hasShop = false, hasArea = false, delivery = false, instant = false;
-        boolean item = false, units = false, exactCount = false, addressLabel = false;
+        boolean item = false, units = false, exactCount = false;
         int itemRow = -99, qtyRows = 0, shopRow = -1;
         Set<Integer> direct = new HashSet<>(), totals = new HashSet<>();
         for (int i = 0; i < rows.size(); i++) {
@@ -73,10 +86,12 @@ final class QuoteCheck {
             if (s.equals(branch) || s.equals("商家:"+branch) || s.equals("店铺:"+branch) || s.equals("门店:"+branch)) {
                 hasShop = true; shopRow = i;
             }
-            if (ADDRESS.matcher(s).matches()) addressLabel = true;
-            if (s.contains(destination) && !s.equals(branch) && !s.contains(food)
-                    && (ADDRESS.matcher(s).matches() || (i>0 && ADDRESS.matcher(rows.get(i-1)).matches())
-                    || (i>1 && ADDRESS.matcher(rows.get(i-2)).matches()))) hasArea = true;
+            Matcher address = ADDRESS.matcher(s);
+            if (address.matches()) {
+                String value = address.group(1);
+                if (value.isEmpty() && i + 1 < rows.size()) value = rows.get(i + 1);
+                if (value.contains(destination) && !value.equals(branch) && !value.contains(food)) hasArea = true;
+            }
             boolean title = s.equals(food);
             if (s.startsWith(food)) {
                 String suffix = s.substring(food.length());
@@ -100,19 +115,17 @@ final class QuoteCheck {
                 return reject("还有其他商品或规格未能核实");
             Matcher price = LABEL.matcher(s);
             if (!price.matches()) continue;
-            String value = price.group(2);
-            if (value.isEmpty() && i + 1 < rows.size()) {
-                value = rows.get(i+1);
-                if ("¥".equals(value) && i + 2 < rows.size()) value += rows.get(i+2);
+            int cents = readPrice(rows, i, price.group(2));
+            if (price.group(1).matches("合计|总计")) {
+                if (cents >= 0) totals.add(cents);
+            } else {
+                if (cents < 0) return reject("应付金额不完整，无法核对");
+                direct.add(cents);
             }
-            int cents = parse(value);
-            if (cents < 0) continue;
-            if (price.group(1).matches("合计|总计")) totals.add(cents);
-            else direct.add(cents);
         }
         if (!checkout) return reject("未读到确认订单页");
         if (!hasShop) return reject("未确认是指定分店");
-        if (!hasArea || !addressLabel) return reject("未核对到指定收货点");
+        if (!hasArea) return reject("未核对到指定收货点");
         if (!delivery || !instant) return reject("未确认是即时配送");
         if (!item || itemRow < shopRow) return reject("未核对到指定餐品");
         if (!units && !exactCount) return reject("未读到单份数量");

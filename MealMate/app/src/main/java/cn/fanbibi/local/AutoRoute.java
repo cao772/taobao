@@ -42,7 +42,8 @@ final class AutoRoute {
     }
 
     private static final String[] SEARCH = {"搜索", "搜一搜", "搜索一下"};
-    private static final String[] FIELD = {"搜索商家或商品", "搜索商品或店铺", "搜索店铺", "搜索商家"};
+    private static final String[] FIELD = {"搜索商家或商品", "搜索商品或店铺", "搜索店铺", "搜索商家",
+            "搜索店铺或商品", "搜索商家、商品", "搜索商家/商品", "搜索外卖商家或商品"};
     private static final String[] ADD = {"+", "加购", "加入购物车", "加入餐袋", "添加到购物车"};
     private static final String[] CHECKOUT = {"去结算", "结算"};
     private static final Pattern RISK = Pattern.compile(
@@ -52,7 +53,9 @@ final class AutoRoute {
     private static final Pattern UNSAFE = Pattern.compile(
             "支付|付款|提交|下单|购买|抢购|立即买|确认订单|开通|领券|续费|授权|清空|删除|加入会员|拼单|买单|充值|退款|绑定|修改地址");
     private static final Pattern PRIVATE_FIELD = Pattern.compile(
-            "电话|手机号|短信|身份证|联系|姓名|住址|收货|地址|地点|定位|备注|密码|邮箱");
+            "电话|手机|短信|身份证|联系|姓名|住址|收货|地址|地点|位置|小区|门牌|楼层|城市|定位|备注|密码|邮箱|验证码|留言|发票|收餐人");
+    private static final Pattern OTHER_SEARCH = Pattern.compile(
+            "(?:搜索|输入|选择|新增|修改|切换|添加|编辑)(?:您的|你的|当前)?(?:收货|送餐|配送|所在)?(?:地址|位置|地点|小区|城市|附近地点|联系人)|地址搜索|定位到当前位置");
     private static final Pattern OPTION = Pattern.compile(
             "选规格|选口味|选做法|多规格|选套餐|选择规格|必选|起购|起售|至少购买|售罄|售完|已抢光|"
             + "已下架|暂不可售|暂不售卖|暂不供应|预售|加价换购");
@@ -62,6 +65,8 @@ final class AutoRoute {
     private static final Pattern COUNT = Pattern.compile(
             "(?:购物车|餐袋|已选商品|已选购|已选|共)(?:内|中|里)?(?:已选)?(?:共)?[:，,]?(\\d+)(?:件|份|个)(?:商品|餐品)?");
     private static final Pattern QUANTITY = Pattern.compile("(?:[xX×]|数量:?|已选)(\\d+)(?:份|件)?");
+    private static final Pattern ROW_DETAIL = Pattern.compile(
+            "(?:原价|券后|折后|特价)?¥?[0-9]+(?:[.][0-9]+)?元?|(?:月售|已售|好评率|评分|销量)[:：]?[0-9]+(?:[.][0-9]+)?(?:%|\\+|份|件)?");
     private static final Pattern LOADING = Pattern.compile("加载中|正在加载|请稍候|正在搜索|正在刷新");
     private static final Pattern SPACE = Pattern.compile("[\\s\\p{Z}\\u200B-\\u200F\\uFEFF]+");
 
@@ -72,7 +77,7 @@ final class AutoRoute {
     private String failure;
     private int ticks, idle, scrolls;
     private boolean scrolled;
-    private int oldFrame, pendingAdd = -1, addFrame;
+    private int oldFrame, pendingAdd = -1, addFrame, addTick;
     private boolean navigated;
     private int previousFrame;
 
@@ -92,6 +97,14 @@ final class AutoRoute {
     private static boolean oneOf(String value, String... labels) {
         for (String label : labels) if (label.equals(value)) return true;
         return false;
+    }
+
+    static boolean isSearchLabel(String compactText) {
+        return oneOf(compactText, FIELD) || oneOf(compactText, SEARCH);
+    }
+
+    static boolean isSensitiveField(String text) {
+        return PRIVATE_FIELD.matcher(norm(text)).find();
     }
 
     private Action stop(String reason) {
@@ -137,6 +150,8 @@ final class AutoRoute {
                 }
                 text[i] = norm(node.text);
                 signature = signature * 31 + text[i].hashCode() + node.parent;
+                signature = signature * 31 + (node.clickable ? 1 : 0)
+                        + (node.editable ? 2 : 0) + (node.scrollable ? 4 : 0);
             }
             for (int i = 0; i < text.length; i++) {
                 int p = i;
@@ -221,7 +236,7 @@ final class AutoRoute {
             for (String t : text) {
                 if (t.equals("提交订单") || t.equals("提交并支付") || t.equals("确认下单")) return true;
             }
-            return has("确认订单", "订单确认", "核对订单") &&
+            return has("确认订单", "订单确认", "核对订单", "填写订单", "确认外卖订单") &&
                     has("立即支付", "去支付", "确认支付", "确认并支付", "立即下单", "配送地址",
                             "收货地址", "配送时间", "尽快送达", "立即送出", "立即配送", "预计送达");
         }
@@ -261,7 +276,8 @@ final class AutoRoute {
         }
         if (phase == Phase.CHECKOUT || phase == Phase.QUOTE) return waitFor("等待新结算页");
         if (s.has("立即支付", "确认支付", "去支付", "立即下单", "确认并支付", "收银台",
-                "确认订单", "核对订单", "订单确认", "确认付款", "支付订单")) return waitFor("等待页面状态明确");
+                "确认订单", "核对订单", "订单确认", "填写订单", "确认外卖订单",
+                "确认付款", "支付订单")) return waitFor("等待页面状态明确");
         if (scrolled && s.signature == oldFrame) return waitFor("等待列表更新");
         scrolled = false;
 
@@ -283,6 +299,7 @@ final class AutoRoute {
         if (phase == Phase.OPENING || phase == Phase.BACK) return waitFor("等待目标菜单");
         if (inMenu && title < 0 && (s.has(CHECKOUT) || s.contains(EMPTY))) return waitFor("未找到指定分店");
 
+        if (s.contains(OTHER_SEARCH)) return stop("当前为地址或个人信息页面");
         boolean hints = s.has("历史搜索", "搜索历史", "搜索发现", "热门搜索", "猜你想搜", "搜索建议");
         boolean list = s.has("综合排序", "综合", "距离优先", "距离最近", "筛选", "商家", "店铺", "全部商家");
         int editor = s.editor();
@@ -311,9 +328,13 @@ final class AutoRoute {
         if (editor == -2) return stop("搜索框不唯一");
         if (editor >= 0) {
             String field = s.text[editor];
-            boolean known = oneOf(field, FIELD) || oneOf(field, SEARCH) || field.equals(shop)
-                    || (s.has(SEARCH) && (field.isEmpty() || list || hints || phase == Phase.SEARCH));
-            if (!known || UNSAFE.matcher(field).find() || PRIVATE_FIELD.matcher(field).find()) return stop("无法确认这是门店搜索框");
+            // Apps can restore an unrelated search or address editor at launch.
+            // A generic search button or an empty field alone never identifies takeout.
+            boolean enteredSearch = phase == Phase.SEARCH || phase == Phase.CATEGORY;
+            boolean known = oneOf(field, FIELD) || (s.has(FIELD) && field.isEmpty())
+                    || (enteredSearch && (oneOf(field, SEARCH) || field.equals(shop)
+                    || (s.has(SEARCH) && (field.isEmpty() || list || hints || phase == Phase.SEARCH))));
+            if (!known || UNSAFE.matcher(field).find() || isSensitiveField(field)) return stop("无法确认这是门店搜索框");
             if (field.equals(shop)) {
                 int submit = s.button(SEARCH);
                 return submit == -1 ? waitFor("等待搜索按钮") : click(Phase.RESULTS, submit, "搜索指定分店");
@@ -325,7 +346,7 @@ final class AutoRoute {
         if (search == -1 && phase == Phase.CATEGORY
                 && (platform == 0 ? s.has("淘宝闪购") : s.has("外卖", "美团外卖"))
                 && idle < 4) return waitFor("等待外卖频道");
-        if (search == -1) search = s.button(SEARCH);
+        if (search == -1 && phase == Phase.CATEGORY) search = s.button(SEARCH);
         if (search != -1) return click(Phase.SEARCH, search, "打开门店搜索");
         return waitFor("等待外卖搜索入口");
     }
@@ -377,7 +398,7 @@ final class AutoRoute {
             if (root.parent < 0 || root.scrollable || s.inside(title, parent)) break;
             Row row = new Row();
             int count = 0, plus = 0;
-            boolean minus = false, numeral = false;
+            boolean minus = false, numeral = false, extraLabel = false;
             for (int j = 0; j < s.text.length; j++) {
                 if (!s.inside(j, parent)) continue;
                 String t = s.text[j];
@@ -391,18 +412,23 @@ final class AutoRoute {
                         row.add = button;
                     } else row.conflict = true;
                 }
-                if (oneOf(t, "-", "−", "减", "减少", "减一份")) minus = true;
+                boolean subtract = oneOf(t, "-", "−", "减", "减少", "减一份");
+                if (subtract) minus = true;
                 if (t.equals("1")) numeral = true;
                 Matcher quantity = QUANTITY.matcher(t);
                 if (quantity.matches()) {
                     if (separateProduct(s, parent, j, item)) row.conflict = true;
                     if ("1".equals(quantity.group(1))) row.one = true;
                     else row.conflict = true;
-                }
+                } else if (j != item && !t.isEmpty() && !subtract && !oneOf(t, ADD)
+                        && !ROW_DETAIL.matcher(t).matches()) extraLabel = true;
             }
             if (plus > 1) row.conflict = true;
             if (minus && numeral) row.one = true;
             if (minus && !row.one) row.conflict = true;
+            // A flat group containing another unclassified label may put the only
+            // "+" next to a different dish, even if there is no nested product row.
+            if (extraLabel && (row.add >= 0 || row.one)) row.conflict = true;
             if (row.one || row.add >= 0 || row.option || row.conflict) return row;
         }
         return new Row();
@@ -440,7 +466,7 @@ final class AutoRoute {
         if (singleLine) row.one = true;
         if (row.option || row.conflict) return stop("商品规格、数量或加购按钮不明确");
         if (row.one && empty) return stop("商品与购物车状态不一致");
-        if (checkout >= 0 && row.one && (one || phase == Phase.ADDED)) {
+        if (checkout >= 0 && row.one && one) {
             return click(Phase.CHECKOUT, checkout, "查看待付金额");
         }
         if (phase == Phase.ADDED) return waitFor("等待单份商品和结算入口");
@@ -450,9 +476,10 @@ final class AutoRoute {
         }
         if (!allowAdd) return stop("空购物车，未开启允许加购");
         if (row.add < 0) return waitFor("等待单品的独立加购按钮");
-        if (pendingAdd != row.add || addFrame != s.signature) {
+        if (pendingAdd != row.add || addFrame != s.signature || addTick + 1 != ticks) {
             pendingAdd = row.add;
             addFrame = s.signature;
+            addTick = ticks;
             return waitFor("再次核对空车与目标单品");
         }
         return click(Phase.ADDED, row.add, "仅加购一份指定单品");
