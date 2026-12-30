@@ -1,0 +1,460 @@
+package cn.fanbibi.local;
+
+import java.text.Normalizer;
+import java.util.List;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/**
+ * One run on one platform. The caller supplies only the active app's visible
+ * accessibility nodes and performs at most one returned action per frame.
+ * No coordinates, payment controls, time-based retries or saved screen text.
+ */
+final class AutoRoute {
+    static final class Node {
+        final int parent;
+        final String text;
+        final boolean clickable, editable, scrollable;
+
+        Node(int parent, String text, boolean clickable, boolean editable, boolean scrollable) {
+            this.parent = parent;
+            this.text = text == null ? "" : text;
+            this.clickable = clickable;
+            this.editable = editable;
+            this.scrollable = scrollable;
+        }
+    }
+
+    static final class Action {
+        final String type;
+        final int index;
+        final String value;
+
+        Action(String type, int index, String value) {
+            this.type = type;
+            this.index = index;
+            this.value = value;
+        }
+    }
+
+    private enum Phase {
+        START, BACK, CATEGORY, SEARCH, FILLED, RESULTS, OPENING, MENU, ADDED, CHECKOUT, QUOTE, STOP
+    }
+
+    private static final String[] SEARCH = {"搜索", "搜一搜", "搜索一下"};
+    private static final String[] FIELD = {"搜索商家或商品", "搜索商品或店铺", "搜索店铺", "搜索商家"};
+    private static final String[] ADD = {"+", "加购", "加入购物车", "加入餐袋", "添加到购物车"};
+    private static final String[] CHECKOUT = {"去结算", "结算"};
+    private static final Pattern RISK = Pattern.compile(
+            "验证码|登录|登陆|安全验证|验证身份|身份验证|人机验证|滑块|滑动验证|请完成验证|拖动拼图|"
+            + "访问.{0,3}频繁|操作.{0,3}频繁|请求.{0,3}频繁|过于频繁|稍后重试|稍后再试|限流|风险提示|存在风险|账号异常|账户异常|"
+            + "系统繁忙|网络异常|交易异常|访问受限|异常访问|付款成功|支付成功|订单已提交|下单成功|支付密码|收银台|安全校验|短信校验|等待支付|待付款");
+    private static final Pattern UNSAFE = Pattern.compile(
+            "支付|付款|提交|下单|购买|抢购|立即买|确认订单|开通|领券|续费|授权|清空|删除|加入会员|拼单|买单|充值|退款|绑定|修改地址");
+    private static final Pattern PRIVATE_FIELD = Pattern.compile(
+            "电话|手机号|短信|身份证|联系|姓名|住址|收货|地址|地点|定位|备注|密码|邮箱");
+    private static final Pattern OPTION = Pattern.compile(
+            "选规格|选口味|选做法|多规格|选套餐|选择规格|必选|起购|起售|至少购买|售罄|售完|已抢光|"
+            + "已下架|暂不可售|暂不售卖|暂不供应|预售|加价换购");
+    private static final Pattern EMPTY = Pattern.compile(
+            "(?:您[的]?)?(?:购物车|餐袋)(?:为空|是空的|空空如也|空空的|暂无商品|还没有商品)"
+            + "|(?:还|尚)?(?:未|没有|没)(?:选购|选择|添加)(?:任何)?商品");
+    private static final Pattern COUNT = Pattern.compile(
+            "(?:购物车|餐袋|已选商品|已选购|已选|共)(?:内|中|里)?(?:已选)?(?:共)?[:，,]?(\\d+)(?:件|份|个)(?:商品|餐品)?");
+    private static final Pattern QUANTITY = Pattern.compile("(?:[xX×]|数量:?|已选)(\\d+)(?:份|件)?");
+    private static final Pattern LOADING = Pattern.compile("加载中|正在加载|请稍候|正在搜索|正在刷新");
+    private static final Pattern SPACE = Pattern.compile("[\\s\\p{Z}\\u200B-\\u200F\\uFEFF]+");
+
+    private final int platform;
+    private final String input, shop, dish;
+    private final boolean allowAdd;
+    private Phase phase = Phase.START;
+    private String failure;
+    private int ticks, idle, scrolls;
+    private boolean scrolled;
+    private int oldFrame, pendingAdd = -1, addFrame;
+    private boolean navigated;
+    private int previousFrame;
+
+    AutoRoute(int platform, String shop, String dish, boolean allowAdd) {
+        this.platform = platform;
+        this.input = shop == null ? "" : shop;
+        this.shop = norm(input);
+        this.dish = norm(dish);
+        this.allowAdd = allowAdd;
+    }
+
+    private static String norm(String s) {
+        if (s == null) return "";
+        return SPACE.matcher(Normalizer.normalize(s, Normalizer.Form.NFKC)).replaceAll("");
+    }
+
+    private static boolean oneOf(String value, String... labels) {
+        for (String label : labels) if (label.equals(value)) return true;
+        return false;
+    }
+
+    private Action stop(String reason) {
+        phase = Phase.STOP;
+        failure = reason;
+        return new Action("stop", -1, reason);
+    }
+
+    private Action waitFor(String reason) {
+        return new Action("wait", -1, reason);
+    }
+
+    private Action move(Phase next, String type, int index, String reason) {
+        navigated = true;
+        phase = next;
+        idle = 0;
+        pendingAdd = -1;
+        scrolled = false;
+        if (next != Phase.RESULTS && next != Phase.MENU) scrolls = 0;
+        return new Action(type, index, reason);
+    }
+
+    private Action click(Phase next, int index, String reason) {
+        if (index < 0) return stop("按钮不唯一或不可操作");
+        return move(next, "click", index, reason);
+    }
+
+    /** -1 is absent. -2 is ambiguous or unsafe. Never run a negative index. */
+    private static final class Screen {
+        final List<Node> nodes;
+        final String[] text;
+        int signature;
+        boolean valid = true;
+
+        Screen(List<Node> nodes) {
+            this.nodes = nodes;
+            text = new String[nodes.size()];
+            for (int i = 0; i < text.length; i++) {
+                Node node = nodes.get(i);
+                if (node == null || node.parent < -1 || node.parent >= text.length || node.parent == i) {
+                    valid = false;
+                    return;
+                }
+                text[i] = norm(node.text);
+                signature = signature * 31 + text[i].hashCode() + node.parent;
+            }
+            for (int i = 0; i < text.length; i++) {
+                int p = i;
+                for (int depth = 0; p >= 0; depth++) {
+                    if (depth > 80) { valid = false; return; }
+                    p = nodes.get(p).parent;
+                }
+            }
+        }
+
+        boolean contains(Pattern pattern) {
+            for (String s : text) if (pattern.matcher(s).find()) return true;
+            return false;
+        }
+
+        boolean has(String... labels) {
+            for (int i = 0; i < text.length; i++) {
+                if (!nodes.get(i).editable && oneOf(text[i], labels)) return true;
+            }
+            return false;
+        }
+
+        boolean inside(int i, int ancestor) {
+            for (; i >= 0; i = nodes.get(i).parent) if (i == ancestor) return true;
+            return false;
+        }
+
+        int uniqueText(String value) {
+            int index = -1;
+            for (int i = 0; i < text.length; i++) {
+                if (!nodes.get(i).editable && text[i].equals(value)) {
+                    if (index >= 0) return -2;
+                    index = i;
+                }
+            }
+            return index;
+        }
+
+        // Only a tightly bound, unambiguous semantic target is actionable.
+        int target(int label) {
+            String wanted = text[label];
+            int i = label;
+            for (int depth = 0; i >= 0 && depth <= 3; depth++, i = nodes.get(i).parent) {
+                Node n = nodes.get(i);
+                if (n.scrollable || n.editable || (!text[i].isEmpty() && !text[i].equals(wanted))) return -2;
+                if (!n.clickable) continue;
+                for (int j = 0; j < text.length; j++) {
+                    if (!inside(j, i)) continue;
+                    Node child = nodes.get(j);
+                    if (UNSAFE.matcher(text[j]).find() || child.scrollable || child.editable
+                            || (j != i && child.clickable && !text[j].equals(wanted))) return -2;
+                    if (!text[j].equals(wanted) && (oneOf(text[j], ADD) || oneOf(text[j], CHECKOUT)
+                            || oneOf(text[j], SEARCH) || oneOf(text[j], FIELD))) return -2;
+                }
+                return i;
+            }
+            return -1;
+        }
+
+        int button(String... labels) {
+            int result = -1;
+            for (int i = 0; i < text.length; i++) {
+                if (nodes.get(i).editable || !oneOf(text[i], labels)) continue;
+                int target = target(i);
+                if (target == -2 || (target >= 0 && result >= 0 && result != target)) return -2;
+                if (target >= 0) result = target;
+            }
+            return result;
+        }
+
+        int editor() {
+            int result = -1;
+            for (int i = 0; i < text.length; i++) {
+                if (!nodes.get(i).editable) continue;
+                if (result >= 0) return -2;
+                result = i;
+            }
+            return result;
+        }
+
+        boolean finalPage() {
+            for (String t : text) {
+                if (t.equals("提交订单") || t.equals("提交并支付") || t.equals("确认下单")) return true;
+            }
+            return has("确认订单", "订单确认", "核对订单") &&
+                    has("立即支付", "去支付", "确认支付", "确认并支付", "立即下单", "配送地址",
+                            "收货地址", "配送时间", "尽快送达", "立即送出", "立即配送", "预计送达");
+        }
+    }
+
+    Action step(List<Node> nodes) {
+        if (phase == Phase.STOP) return stop(failure);
+        if (platform < 0 || platform > 1 || shop.isEmpty() || dish.isEmpty()
+                || shop.equals(dish) || input.length() > 100 || dish.length() > 100
+                || input.indexOf('\n') >= 0 || input.indexOf('\r') >= 0
+                || UNSAFE.matcher(shop).find() || oneOf(shop, ADD) || oneOf(shop, CHECKOUT)
+                || oneOf(shop, SEARCH) || oneOf(shop, FIELD)) return stop("请核对门店全称和单品名称");
+        if (++ticks > 110 || ++idle > 18) return stop("等待页面超时，请手动核对");
+        if (nodes == null || nodes.isEmpty()) {
+            pendingAdd = -1;
+            return waitFor("等待页面显示");
+        }
+        Screen s = new Screen(nodes);
+        if (!s.valid) return stop("页面结构不完整");
+        if (s.contains(RISK)) return stop("遇到验证、登录或交易状态，已停止");
+        if (s.contains(LOADING)) {
+            pendingAdd = -1;
+            return waitFor("等待页面加载");
+        }
+        if (navigated && previousFrame == s.signature) return waitFor("等待页面切换");
+        navigated = false;
+        previousFrame = s.signature;
+        if (s.finalPage()) {
+            if (phase == Phase.CHECKOUT || phase == Phase.QUOTE) {
+                phase = Phase.QUOTE;
+                return new Action("quote", -1, "核对新结算页");
+            }
+            // A checkout restored from a previous run is never a fresh quote.
+            if (phase == Phase.START) return move(Phase.BACK, "back", -1, "返回菜单刷新上次结算");
+            if (phase == Phase.BACK) return waitFor("等待返回菜单");
+            return stop("意外进入结算页，请手动核对");
+        }
+        if (phase == Phase.CHECKOUT || phase == Phase.QUOTE) return waitFor("等待新结算页");
+        if (s.has("立即支付", "确认支付", "去支付", "立即下单", "确认并支付", "收银台",
+                "确认订单", "核对订单", "订单确认", "确认付款", "支付订单")) return waitFor("等待页面状态明确");
+        if (scrolled && s.signature == oldFrame) return waitFor("等待列表更新");
+        scrolled = false;
+
+        int title = s.uniqueText(shop);
+        boolean inMenu = s.has(CHECKOUT) || s.has("清空购物车", "点菜", "点餐", "已选商品")
+                || s.contains(EMPTY) || s.contains(COUNT);
+        if (phase == Phase.MENU || phase == Phase.ADDED || (title >= 0 && inMenu)) {
+            if (title == -2) return stop("门店名称重复");
+            if (title < 0 || !inMenu) {
+                pendingAdd = -1;
+                return waitFor("等待门店与购物车信息");
+            }
+            if (phase != Phase.ADDED && phase != Phase.MENU) {
+                phase = Phase.MENU;
+                idle = scrolls = 0;
+            }
+            return menu(s, title);
+        }
+        if (phase == Phase.OPENING || phase == Phase.BACK) return waitFor("等待目标菜单");
+        if (inMenu && title < 0 && (s.has(CHECKOUT) || s.contains(EMPTY))) return waitFor("未找到指定分店");
+
+        boolean hints = s.has("历史搜索", "搜索历史", "搜索发现", "热门搜索", "猜你想搜", "搜索建议");
+        boolean list = s.has("综合排序", "综合", "距离优先", "距离最近", "筛选", "商家", "店铺", "全部商家");
+        int editor = s.editor();
+        boolean searched = phase == Phase.RESULTS || (list && !hints);
+        if (searched && !hints && title == -2) return stop("结果中有多家同名分店");
+        if (searched && !hints && title >= 0) {
+            int target = s.target(title);
+            if (target == -1) return waitFor("等待门店按钮");
+            return click(Phase.OPENING, target, "进入指定分店");
+        }
+        if (phase == Phase.RESULTS) {
+            if (s.has("未找到相关商家", "没有搜索结果", "暂无搜索结果")) return stop("未找到该分店");
+            return list && !hints ? scroll(s, "查找指定分店") : waitFor("等待搜索结果");
+        }
+        if (phase == Phase.FILLED) {
+            if (editor == -2) return stop("搜索框不唯一");
+            if (editor < 0 || !s.text[editor].equals(shop)) return waitFor("核对搜索内容");
+            int submit = s.button(SEARCH);
+            return submit == -1 ? waitFor("等待搜索按钮") : click(Phase.RESULTS, submit, "搜索指定分店");
+        }
+
+        if (phase == Phase.START && !list && !hints && !s.has(FIELD)) {
+            int entry = platform == 0 ? s.button("淘宝闪购") : s.button("外卖", "美团外卖");
+            if (entry != -1) return click(Phase.CATEGORY, entry, "进入外卖频道");
+        }
+        if (editor == -2) return stop("搜索框不唯一");
+        if (editor >= 0) {
+            String field = s.text[editor];
+            boolean known = oneOf(field, FIELD) || oneOf(field, SEARCH) || field.equals(shop)
+                    || (s.has(SEARCH) && (field.isEmpty() || list || hints || phase == Phase.SEARCH));
+            if (!known || UNSAFE.matcher(field).find() || PRIVATE_FIELD.matcher(field).find()) return stop("无法确认这是门店搜索框");
+            if (field.equals(shop)) {
+                int submit = s.button(SEARCH);
+                return submit == -1 ? waitFor("等待搜索按钮") : click(Phase.RESULTS, submit, "搜索指定分店");
+            }
+            return move(Phase.FILLED, "input", editor, input);
+        }
+        if (phase == Phase.SEARCH) return waitFor("等待搜索框");
+        int search = s.button(FIELD);
+        if (search == -1 && phase == Phase.CATEGORY
+                && (platform == 0 ? s.has("淘宝闪购") : s.has("外卖", "美团外卖"))
+                && idle < 4) return waitFor("等待外卖频道");
+        if (search == -1) search = s.button(SEARCH);
+        if (search != -1) return click(Phase.SEARCH, search, "打开门店搜索");
+        return waitFor("等待外卖搜索入口");
+    }
+
+    private Action scroll(Screen s, String reason) {
+        if (scrolls >= 5) return stop("可见范围内未找到唯一目标");
+        if (idle < 3) return waitFor("等待列表稳定");
+        int target = -1;
+        for (int i = 0; i < s.text.length; i++) {
+            if (!s.nodes.get(i).scrollable) continue;
+            if (target >= 0) return stop("有多个可滚动列表");
+            target = i;
+        }
+        if (target < 0) return waitFor("等待列表内容");
+        scrolled = true;
+        oldFrame = s.signature;
+        scrolls++;
+        idle = 0;
+        return new Action("scroll", target, reason);
+    }
+
+    // Find controls in the dish's own compact row, never in an adjacent row
+    // or the enclosing scroll container. A flat tree cannot prove ownership.
+    private static final class Row {
+        int add = -1;
+        boolean one, conflict, option;
+    }
+
+    // If the plus button is in a sibling group with its own product name,
+    // that group may belong to a different item. Never climb out of that row.
+    private boolean separateProduct(Screen s, int parent, int control, int item) {
+        int group = control;
+        while (group != parent && s.nodes.get(group).parent != parent) group = s.nodes.get(group).parent;
+        if (group == parent || s.inside(item, group)) return false;
+        for (int k = 0; k < s.text.length; k++) {
+            if (!s.inside(k, group)) continue;
+            String t = s.text[k];
+            if (t.isEmpty() || oneOf(t, ADD) || oneOf(t, "-", "−", "减", "减少", "减一份")
+                    || QUANTITY.matcher(t).matches() || t.matches("¥?[0-9]+(?:[.][0-9]+)?元?")) continue;
+            return true;
+        }
+        return false;
+    }
+
+    private Row row(Screen s, int item, int title) {
+        int parent = item;
+        for (int depth = 0; depth <= 4 && parent >= 0; depth++, parent = s.nodes.get(parent).parent) {
+            Node root = s.nodes.get(parent);
+            if (root.parent < 0 || root.scrollable || s.inside(title, parent)) break;
+            Row row = new Row();
+            int count = 0, plus = 0;
+            boolean minus = false, numeral = false;
+            for (int j = 0; j < s.text.length; j++) {
+                if (!s.inside(j, parent)) continue;
+                String t = s.text[j];
+                if (oneOf(t, CHECKOUT) || s.nodes.get(j).scrollable || ++count > 36) return new Row();
+                if (OPTION.matcher(t).find()) row.option = true;
+                if (oneOf(t, ADD)) {
+                    if (separateProduct(s, parent, j, item)) row.conflict = true;
+                    int button = s.target(j);
+                    if (button >= 0 && s.inside(button, parent)) {
+                        if (row.add != button) plus++;
+                        row.add = button;
+                    } else row.conflict = true;
+                }
+                if (oneOf(t, "-", "−", "减", "减少", "减一份")) minus = true;
+                if (t.equals("1")) numeral = true;
+                Matcher quantity = QUANTITY.matcher(t);
+                if (quantity.matches()) {
+                    if (separateProduct(s, parent, j, item)) row.conflict = true;
+                    if ("1".equals(quantity.group(1))) row.one = true;
+                    else row.conflict = true;
+                }
+            }
+            if (plus > 1) row.conflict = true;
+            if (minus && numeral) row.one = true;
+            if (minus && !row.one) row.conflict = true;
+            if (row.one || row.add >= 0 || row.option || row.conflict) return row;
+        }
+        return new Row();
+    }
+
+    private Action menu(Screen s, int title) {
+        boolean empty = false, one = false;
+        for (String t : s.text) {
+            if (EMPTY.matcher(t).matches()) empty = true;
+            Matcher count = COUNT.matcher(t);
+            if (!count.matches()) continue;
+            if ("0".equals(count.group(1))) empty = true;
+            else if ("1".equals(count.group(1))) one = true;
+            else return stop("购物车含多件商品，未做更改");
+        }
+        int checkout = s.button(CHECKOUT);
+        if (checkout == -2) return stop("无法唯一确定去结算按钮");
+        if (empty && (one || checkout >= 0)) return stop("购物车状态不一致");
+        int item = s.uniqueText(dish);
+        boolean singleLine = false;
+        for (int j = 0; j < s.text.length; j++) {
+            if (!s.text[j].startsWith(dish) || s.nodes.get(j).editable) continue;
+            Matcher q = QUANTITY.matcher(s.text[j].substring(dish.length()));
+            if (!q.matches()) continue;
+            if (!q.group(1).equals("1") || item != -1) return stop("同名单品或数量存在歧义");
+            item = j;
+            singleLine = true;
+        }
+        if (item == -2) return stop("菜单里有多个同名单品");
+        if (item < 0) {
+            pendingAdd = -1;
+            return phase == Phase.ADDED ? waitFor("核对加购结果") : scroll(s, "查找指定单品");
+        }
+        Row row = row(s, item, title);
+        if (singleLine) row.one = true;
+        if (row.option || row.conflict) return stop("商品规格、数量或加购按钮不明确");
+        if (row.one && empty) return stop("商品与购物车状态不一致");
+        if (checkout >= 0 && row.one && (one || phase == Phase.ADDED)) {
+            return click(Phase.CHECKOUT, checkout, "查看待付金额");
+        }
+        if (phase == Phase.ADDED) return waitFor("等待单份商品和结算入口");
+        if (!empty) {
+            pendingAdd = -1;
+            return waitFor("等待核对购物车中的单品和数量");
+        }
+        if (!allowAdd) return stop("空购物车，未开启允许加购");
+        if (row.add < 0) return waitFor("等待单品的独立加购按钮");
+        if (pendingAdd != row.add || addFrame != s.signature) {
+            pendingAdd = row.add;
+            addFrame = s.signature;
+            return waitFor("再次核对空车与目标单品");
+        }
+        return click(Phase.ADDED, row.add, "仅加购一份指定单品");
+    }
+}

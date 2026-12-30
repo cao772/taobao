@@ -1,0 +1,734 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#f9f9f2">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; form-action 'none'; base-uri 'none'">
+<title>饭比比 · 外卖实付比价</title>
+<style>*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+:root{--ink:#163f33;--mid:#567166;--soft:#f0f6ef;--leaf:#096949;--line:#e4eae1;--bg:#f8f9f2;--white:#fff;--r:26px;--shadow:0 8px 30px #23483408,0 2px 4px #25463204}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif;-webkit-font-smoothing:antialiased}
+button,input,textarea{color:inherit;font:inherit}
+button,summary{cursor:pointer;touch-action:manipulation}
+button{border:none;background:none;padding:0;display:inline-flex;align-items:center;justify-content:center;font-weight:600;flex-shrink:0;gap:5px;transition:background .16s,transform .16s}
+button:active{transform:scale(.97)}button:focus-visible,summary:focus-visible{outline:3px solid #f9b434;outline-offset:2px}
+header,main{max-width:986px;margin:auto;padding-inline:28px}
+header,nav,.brand,.row,.storeline,.pricerow,summary,.entryline,.actions,.recognized,.stats,.entryactions,.money,.two,h2,.tag,.small{display:flex;align-items:center}
+header{height:102px;justify-content:space-between;position:relative}
+.brand{font-size:25px;font-weight:950;letter-spacing:-1.2px;gap:9px}
+.bowl{width:39px;height:39px}.ico{vertical-align:middle;flex:none}
+nav{gap:6px;padding:4px;background:#e9eee4;border-radius:40px;position:absolute;left:50%;transform:translateX(-50%)}
+nav button{color:#5d7166;gap:8px;padding:9px 21px;border-radius:40px;font-size:14px}
+nav button.active{background:#fff;box-shadow:0 1px 5px #163d2814;color:var(--leaf)}
+nav button.active svg{stroke-width:2.5}
+.square{border-radius:50%;width:34px;height:34px;flex:none;color:var(--mid)}
+header>.square{height:40px;width:40px;border:1px solid #dee6d9}
+main{display:grid;grid-template-columns:1.03fr 1fr;gap:24px;align-items:start;padding-bottom:44px}main.single{display:block;max-width:710px}
+main>*{min-width:0}
+.receipt,.sheet,article,.empty{border:1px solid var(--line);box-shadow:var(--shadow);background:#fff;border-radius:var(--r);overflow:hidden}
+.head{position:relative;isolation:isolate;overflow:hidden;background:linear-gradient(125deg,#d9f7bf 8%,#c4f4c6 67%,#abedba);padding:24px 26px 25px;min-height:213px;display:flex;align-items:center}
+.mascot{width:44%;height:auto;aspect-ratio:205/196;pointer-events:none}
+.head .mascot{position:absolute;right:2%;bottom:9%;z-index:-1;transform:rotate(-4deg)}
+.heroText{font-weight:600}
+.tag{gap:4px;font-size:12px;padding:4px 9px;border-radius:20px;background:#ffffffa6;width:fit-content;color:#2e604a}
+h1,h2,h3,p{margin:0;overflow-wrap:anywhere}
+h1{font-size:25px;line-height:1.25;margin:14px 0 2px;font-weight:850;letter-spacing:-.8px}
+.bigprice,.pricerow strong,.saving strong,.money input,table{font-family:"Helvetica Neue",Arial,"PingFang SC","Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}
+.bigprice{font-weight:800;font-size:clamp(47px,5vw,56px);letter-spacing:-2.4px;line-height:1.14}
+.bigprice small{font-size:.60em;font-weight:700;margin-right:3px}
+.saving{font-size:14px;margin-top:4px}.saving strong{font-size:18px;font-weight:800;display:inline-block;position:relative;z-index:0}
+.saving strong:after{content:"";position:absolute;inset:55% -3px 7%;background:#ffe168;border-radius:2px;z-index:-1;transform:rotate(-3deg)}
+.bill{padding:0 23px 19px}
+.storeline{gap:13px;min-width:0;padding:20px 0}
+.storeline>div{min-width:0}
+.storeicon{display:grid;place-items:center;width:48px;height:48px;flex:none;background:#fff0da;border-radius:15px}
+.store{width:36px;height:36px}
+h3{font-size:17px;font-weight:750;line-height:1.45}
+.minor,.small,.intro,p,.recognized{color:#64786e;font-size:13px;overflow-wrap:anywhere}
+.minor{margin-top:4px}
+.tear{position:relative;border-top:1px dashed #d7e0d6;margin:0 0 18px}
+.tear:after,.tear:before{content:'';position:absolute;top:-11px;background:var(--bg);height:20px;width:20px;border:1px solid var(--line);border-radius:50%}
+.tear:before{left:-36px}.tear:after{right:-36px}
+.pricerow{padding:14px;gap:10px;margin:9px 0;border:1px solid #ecf0ea;background:#fbfcfa;border-radius:16px}
+.platform{display:grid;place-items:center;width:33px;height:33px;flex:none;border-radius:10px;font-size:19px;line-height:1;font-weight:900}
+.p0{color:#fff;background:linear-gradient(150deg,#ff892f,#ff520b)}.p1{background:#ffda38;color:#342905}
+.pricerow strong{margin-left:auto;font-size:22px;letter-spacing:-.7px;white-space:nowrap}
+.pricerow.win{background:#eaf9ef;border:1px solid #9bd7b3;color:#066442}
+.winlabel{font-size:11px;padding:2px 7px;color:#087049;background:#c9efd6;border-radius:6px;font-weight:650}
+summary{list-style:none;justify-content:space-between;font-size:13px;font-weight:600;color:#284c3e;gap:6px}
+summary::-webkit-details-marker{display:none}
+summary span,summary b{display:inline-flex;align-items:center;gap:4px}
+summary .ico:last-child{transition:transform .18s}
+details[open] summary b svg,details[open].optional summary svg{transform:rotate(180deg)}
+.breakdown{margin-top:14px}
+.breakdown summary{min-height:32px}.breakdown summary span{color:#617669;font-weight:400;font-size:12px}
+table{width:100%;text-align:right;font-size:13px;line-height:2.1;border-collapse:collapse;margin:10px 0}
+th:first-child,td:first-child{text-align:left}
+th{color:#65796f;font-weight:500}tbody tr:last-child{border-top:1px solid var(--line);font-weight:bold}
+.form{padding:24px}
+.row,.stats{justify-content:space-between;gap:8px}
+h2{font-size:22px;letter-spacing:-.5px;font-weight:800}
+.linkbtn{font-size:13px;color:var(--leaf);min-height:34px}
+.intro{margin:6px 0 18px;line-height:1.65}
+.primary,.light,.danger{padding:12px 20px;border-radius:15px;min-height:46px;font-size:15px;gap:8px}
+.primary{color:#fff;background:#10684d}.danger{color:white;background:#b34133}.light{background:#e5f5e9;color:#145f46}.wide{width:100%;min-height:52px;font-size:16px}
+.form>.light{margin:0 0 13px}
+.entry{border:1px solid #dfe6de;border-radius:16px;padding:14px}
+.entry+.entry{margin-top:10px}
+.entryline{gap:10px}.entryactions{gap:9px;margin-top:3px}.entryactions button{font-size:12px;gap:3px;color:var(--mid);font-weight:500;min-height:23px}
+.money{margin-left:auto;gap:5px;background:#f4f6f1;border-radius:12px;max-width:43%;width:135px;padding:9px 12px;font-size:18px;font-weight:650}
+.money:focus-within{box-shadow:0 0 0 2px #72bf94;background:#fff}
+.money input{min-width:0;width:100%;border:0;outline:none;background:none;text-align:right;font-size:22px;line-height:1.4;padding:0;font-weight:700}
+input::placeholder,textarea::placeholder{color:#93a198;font-weight:400}
+.optional{margin:14px 0 16px;border-bottom:1px solid var(--line);padding-bottom:13px}
+.optional summary{height:29px;font-size:14px}.optional summary span,em{color:#74877b;font-size:12px;font-style:normal;font-weight:400}
+.optional p{margin-bottom:10px}
+.two{gap:12px}.two label{min-width:0;flex:1;font-weight:600;font-size:13px}
+.two input,textarea{width:100%;padding:11px 12px;background:#f7f8f5;border-radius:12px;border:1px solid #e8ece5;font-weight:400;font-size:14px;min-width:0;margin-top:6px;outline:none}
+.two input:focus,textarea:focus{border-color:#3ba97b}
+.check{cursor:pointer;display:flex;align-items:flex-start;gap:9px;margin:17px 0;font-size:13px;line-height:1.6;color:#415e52}
+.check input{accent-color:var(--leaf);flex:none;height:18px;width:18px;margin:2px 0}
+.small{justify-content:center;gap:4px;font-size:12px;line-height:1.5;margin-top:13px;text-align:center}
+.actions{justify-content:flex-end;gap:10px;margin-top:13px;flex-wrap:wrap}
+.bill .actions{justify-content:center}
+.actions button,article .light{padding:9px 15px;min-height:38px;font-size:14px}
+.list{padding-top:15px}.list .intro{margin-bottom:22px}
+article{padding:17px 22px;margin-bottom:12px;border-radius:19px}
+article .storeline{padding:4px 0 7px;gap:10px}
+.stats{background:#f3f7f0;font-size:13px;padding:12px 13px;border-radius:12px;margin-top:12px;flex-wrap:wrap}
+.stats b{color:var(--leaf)}
+.empty{text-align:center;padding:22px 12px 45px}
+.empty .mascot{max-width:140px;margin-bottom:10px}.empty p{margin:6px 0 18px}
+dialog{color:var(--ink);width:min(92vw,430px);border:none;border-radius:24px;padding:23px;max-height:88dvh;box-shadow:0 24px 70px #15392e20}
+dialog::backdrop{background:#0c30296b}dialog h2{font-size:19px}dialog h3{font-size:15px;margin-top:16px}dialog p{margin:8px 0 14px;line-height:1.75}
+dialog textarea{margin:0 0 15px;resize:vertical}
+#toast{background:#153b32;color:white;position:fixed;bottom:110px;width:fit-content;max-width:86vw;left:50%;transform:translate(-50%,16px);opacity:0;z-index:10;pointer-events:none;border-radius:16px;padding:13px 17px;transition:.2s;font-size:14px}
+#toast.on{opacity:1;transform:translate(-50%,0)}
+#error:not(:empty),.warning{font-size:13px;color:#91401b;background:#fff3df;padding:10px 12px;margin:12px 0;border-radius:12px}
+.warn{color:#a4440b}
+.recognized{gap:10px;font-size:12px;margin-top:10px}.grow{flex:1;min-width:0}.shoptext{color:#193f33;margin-top:2px}
+.candidates{display:flex;flex-wrap:wrap;gap:3px}.smallbtn{background:#eef5ed;padding:5px 7px;border-radius:8px;margin-top:5px;color:var(--leaf)}
+.thumb img{width:40px;height:65px;border-radius:7px;object-fit:cover;object-position:bottom}.fullshot{width:100%;margin-top:15px}
+.mobile{display:none}
+@media (hover:hover){.primary:hover{background:#095539}.light:hover,.square:hover,nav button:not(.active):hover{background:#d9ebdf}.linkbtn:hover,.entryactions button:hover{text-decoration:underline}}
+@media(max-width:850px){
+ header,main{max-width:500px;padding-inline:16px}
+ header{height:72px;padding-top:env(safe-area-inset-top)}
+ header>.square{width:36px;height:36px}
+ .brand{font-size:23px;gap:7px}.bowl{width:35px;height:35px}
+ main,main.single{display:block;padding-bottom:calc(104px + env(safe-area-inset-bottom));max-width:500px}
+ nav{position:fixed;bottom:0;z-index:5;width:100%;border-radius:0;background:#fffffff7;border-top:1px solid #e5eae1;gap:0;padding:6px max(12px,calc(50vw - 220px)) calc(6px + env(safe-area-inset-bottom));box-shadow:0 -2px 20px #12382405}
+ nav button{flex-direction:column;gap:3px;flex:1;color:#77877b;padding:5px;font-size:12px}
+ nav button.active{background:none;color:var(--leaf);box-shadow:none}
+ nav button.active:before{content:'';position:absolute;width:48px;height:28px;background:#dbf4df;border-radius:16px;top:8px;z-index:-1}
+ .mobile{display:inline-flex}.start{display:block;text-align:center;margin-top:17px}.start .linkbtn{margin-top:6px}
+ .result .form,.editing .left{display:none}
+ .head{padding:21px 22px 22px;min-height:188px}
+ .head .mascot{width:44%;right:2%;bottom:10%}
+ h1{font-size:23px;margin-top:11px}
+ .bigprice{font-size:48px}
+ .bill{padding:0 18px 14px}
+ .storeline{padding:16px 0;gap:11px}h3{font-size:16px}
+ .pricerow{padding:11px 12px;gap:8px;margin:8px 0}
+ .pricerow strong{font-size:21px}.tear{margin-bottom:14px}.tear:before{left:-30px}.tear:after{right:-30px}
+ .breakdown{margin-top:10px}
+ .form{padding:18px 16px}.form h2{font-size:20px;margin-left:-8px}
+ .entry{padding:12px}.two{gap:9px}.entryline{gap:8px}
+ .two input,textarea{font-size:16px;padding:10px}.two input::placeholder{font-size:13px}
+ article{padding:15px}.stats{font-size:12px}
+}
+@media (max-width:375px){
+ header,main{padding-inline:11px}header{height:61px}
+ .head{padding:17px 16px;min-height:166px}.head .mascot{width:42%;right:1%}
+ h1{font-size:20px}.bigprice{font-size:39px}.saving{font-size:12px}.saving strong{font-size:16px}.tag{font-size:11px}
+ .platform{width:28px;height:28px;font-size:16px;border-radius:8px}
+ .pricerow b,.entry b{font-size:14px}.pricerow strong{font-size:19px}.winlabel{font-size:10px;padding:2px 4px}.pricerow{padding:12px 9px;gap:6px}.form{padding:15px 11px}
+ .entry{padding:9px}.entryactions{gap:6px}.entryactions .ico{display:none}.money{padding:9px;width:108px;gap:2px}.money input{font-size:18px}
+ .breakdown summary span{font-size:11px}.bill{padding-bottom:10px}.storeline{padding:13px 0}
+ .intro{font-size:12px}.small{font-size:11px}.start{margin-top:12px}article{padding:12px}article .light{padding:9px}
+}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+
+.lookup{background:#f5f7f1;border-radius:14px;margin-bottom:12px;padding:12px 14px}
+.lookup h3{font-size:16px}.lookup .two{margin:9px 0}.lookup p{font-size:12px}
+.launch{font-size:13px;min-height:40px;flex:1;gap:6px;border-radius:10px;background:white;box-shadow:0 1px 4px #2147380b}
+.launch .platform{width:23px;height:23px;font-size:14px;border-radius:7px}
+#threshold:not(:empty){margin:11px 0 4px;color:#146444;font-size:13px;background:#eaf9ef;padding:9px 11px;border-radius:10px}
+.reset{text-align:center;margin-top:7px}
+main.autohome{max-width:550px}
+.autohead{min-height:180px}
+.autohead .heroText{max-width:62%}.autohead .mascot{width:37%;bottom:5%}
+.autohead .saving{font-size:13px;line-height:1.55}
+.autohome .bill>.wide{margin-top:12px}
+.pairline{display:flex;align-items:center;justify-content:center;gap:9px;padding:17px 0 0;font-size:14px;font-weight:650}
+.pairline .ico{margin:0 8px}
+.setup{margin-top:14px;padding:20px}
+.configfield{font-size:13px;font-weight:600;display:block;margin:12px 0}
+.configfield input{width:100%;background:#f6f8f4;border:1px solid var(--line);border-radius:12px;font-size:15px;padding:11px 12px;display:block;margin-top:5px;font-weight:400}
+.configfield input:focus{outline:2px solid #37ac84}
+.configfield input::placeholder{font-size:13px}
+#autoWarn:not(:empty){margin:12px 0;color:#ab4817}
+.smallprint{font-size:12px;line-height:1.65;color:#5d7169;margin:12px 0}
+.manualPath{text-align:center;padding-top:5px}.setup .intro{margin-bottom:13px}
+@media(max-width:375px){.autohead .tag{font-size:10px}.pairline{gap:6px}.setup{padding:16px}.autohead .heroText{max-width:66%}}
+</style>
+</head>
+<body>
+<svg style="position:absolute;height:0;width:0;overflow:hidden" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+<defs>
+<symbol id="bowl" viewBox="0 0 46 46">
+<g stroke="#173f34" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+<path d="M8 25Q4 16 14 14Q13 8 21 9Q27 4 31 11Q40 10 38 22" fill="#fffef5"/>
+<path d="M30 21L39 3M34 21L44 7" stroke-width="3"/>
+<path fill="#79e2aa" d="M3 21Q23 23 43 21C41 33 35 39 29 39L28 42H18L17 39Q6 36 3 21Z"/>
+<path d="M15 28v1M31 28v1M20 30q3 4 6 0"/>
+</g></symbol>
+<symbol id="mascot" viewBox="0 0 205 196">
+<ellipse cx="103" cy="177" rx="73" ry="10" fill="#a7db9c"/>
+<g stroke="#163e32" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+<path d="M113 97L155 10Q158 5 162 8Q166 10 163 15L118 99Z" fill="#fb9868"/>
+<path d="M124 96L179 22Q182 18 186 21Q190 25 185 29L129 99Z" fill="#fb9868"/>
+<path d="M151 20l7 4M147 27l7 4M173 30l6 5M168 36l6 5"/>
+<g transform="rotate(-18 33 48)"><circle cx="33" cy="48" r="19" fill="#ef9a30"/><circle cx="30" cy="46" r="18" fill="#ffda53"/>
+<path d="M22 36q7-6 14-2" stroke="#fffcce"/>
+<path d="M24 40l6 7 6-7M25 47h10M25.5 51h9M30 48v7" stroke-width="2.6"/></g>
+<path d="M44 100Q38 87 48 80C42 69 54 56 65 57Q67 42 84 44Q94 32 110 42Q126 37 132 53Q150 50 153 68Q169 73 163 91L151 110Z" fill="#fffff8"/>
+<path d="M60 70l3-3M80 56l4 1M96 50l4-1M54 84l4 1M141 65l-2-4M150 81l4 1M120 52l3 2" stroke="#b5c9a4" stroke-width="3"/>
+<path d="M61 103C55 95 58 84 71 81C69 69 78 63 88 67Q99 52 113 65C125 62 136 73 133 81Q150 87 141 102Z" fill="#fff5d4" stroke-width="2.6"/>
+<circle cx="102" cy="92" r="21" fill="#ffb737" stroke-width="2.7"/>
+<path d="M91 82q3-4 8-4" stroke="#fff0a8" stroke-width="4"/>
+<path d="M54 128Q32 138 22 118Q18 109 26 108Q30 106 34 112L44 115M154 128Q170 142 183 120Q188 108 180 108Q176 107 169 114L162 115" fill="#fffef8"/>
+<path d="M77 160q-11 0-13 11-1 7 10 7 12-1 15-12M123 162q1 10 16 13 10 1 8-7t-14-12" fill="#163e32"/>
+<path d="M35 96Q98 105 172 95Q170 147 131 160L129 167Q106 172 78 167L76 161Q41 150 35 96Z" fill="#5dd49d"/>
+<path d="M44 109Q52 146 86 153Q143 162 162 121Q152 152 129 158L126 165Q105 168 81 165L78 158Q50 151 44 109Z" fill="#34b785" stroke="none"/>
+<path d="M34 95Q108 101 171 94Q176 94 175 100Q175 105 171 105Q106 112 35 106Q30 105 30 100Q30 95 34 95Z" fill="#9ff3c2"/>
+<path d="M49 115q1 6 6 11" stroke="#c0f2d2" stroke-width="4"/>
+<path d="M79 122v5M126 122v5" stroke-width="5.2"/>
+<path d="M94 129Q102 133 111 129Q110 142 102 142Q95 142 94 129Z" fill="#ff8a6c" stroke-width="2.6"/>
+<g stroke="none" fill="#ff9585"><ellipse cx="69" cy="133" rx="7" ry="4"/><ellipse cx="137" cy="132" rx="7" ry="4"/></g>
+<g fill="#fffef6" stroke-width="2.4"><path d="M16 72Q17 81 25 82Q17 83 16 92Q14 83 7 82Q14 81 16 72Z"/><path d="M184 57Q186 68 195 69Q186 71 184 82Q182 71 173 69Q182 67 184 57Z"/></g>
+<path d="M64 25h10M69 20v10M182 145v10M177 150h10" stroke-width="2.6"/>
+</g></symbol>
+<symbol id="store" viewBox="0 0 48 48">
+<g stroke="#453f30" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round">
+<rect x="9" y="17" width="30" height="23" rx="2" fill="#fff7de"/>
+<path d="M15 40V28h8v12M28 28h6v6h-6Z" fill="#9edfb9"/>
+<path d="M6 17l6-10h24l6 10q0 9-9 5-5 4-9-1-4 5-9 1-9 4-9-5Z" fill="#ff9974"/>
+<path d="M15 21v-4l3-9h6v12q-4 5-9 1ZM33 21v-4L30 8h5l6 10q-1 6-8 3Z" stroke="none" fill="#fff7de"/>
+<path d="M6 17h36M15 17v5M24 17v4M33 17v5M6 40h36"/>
+</g></symbol>
+</defs></svg>
+<div id="root"></div>
+<dialog id="sheet"></dialog>
+<div id="toast" role="status" aria-live="polite"></div>
+<script>// Parses untrusted OCR text locally. Only fixed labels, amounts and a conservative
+// store name leave this function. The caller should confirm the order and address.
+(function (root) {
+  'use strict';
+
+  function identifyPlatform(text) {
+    const letters = text.replace(/[ \t]/g, '');
+    const taobao = /淘宝闪购|饿了么|淘宝外卖/.test(letters);
+    const meituan = /美团外卖|美团专送|美团神券|美团红包/.test(letters);
+    if (taobao || meituan) return taobao === meituan ? null : taobao ? 0 : 1;
+    const tb = /(?:^|\n)淘宝(?:\n|$)/.test(letters);
+    const mt = /(?:^|\n)美团(?:\n|$)/.test(letters);
+    return tb === mt ? null : tb ? 0 : 1;
+  }
+
+  function identifyStore(lines) {
+    const named = new Set();
+    const branches = new Set();
+    for (const row of lines) {
+      const line = row.replace(/^(?:美团外卖|淘宝闪购|饿了么)[ ·|>]+/, '')
+        .replace(/[ >›»]+$/, '');
+      const label = line.match(/^(?:店铺名称|门店名称|商家名称|商户名称|店名|门店|店铺|商家)\s*:\s*(.+)$/);
+      const name = (label ? label[1] : line).trim();
+      if (name.length < 2 || name.length > 40 ||
+          !/^[\u3400-\u9fffA-Za-z0-9()·&' .-]+$/.test(name) ||
+          /\d{4}|\d+号(?:楼|房|室)?|\d+室|收货|联系人|先生|女士|地址|电话|手机|配送至|送至|住址|单元|宿舍|姓名|订单|优惠|红包|实付|金额|支付|取餐|配送费|外卖|闪购|到店自取/.test(name)) continue;
+      const branch = /^.+\([^()]{1,20}店\)$/.test(name);
+      if (!label && !branch) continue;
+      if (!/[\u3400-\u9fffA-Za-z]/.test(name)) continue;
+      const clean = branch ? name.replace(/\s*\(/, '（').replace(')', '）') : name;
+      (label ? named : branches).add(clean);
+    }
+    const result = named.size ? named : branches;
+    return result.size === 1 ? Array.from(result)[0] : '';
+  }
+
+  // Priority reflects what is known: an explicit settlement amount beats a
+  // general total, and a coupon estimate is weaker than either.
+  const labels = [
+    [/实(?:际)?付(?:款)?(?:金额|总金额|总额|合计|价)?$|实际支付(?:金额|总额)?$/, 4, '实付'],
+    [/(?:还需|仍需|需要|需|应|待)(?:要)?(?:支付|付)(?:款)?(?:金额|总金额|总额|合计)?$/, 4, '应付'],
+    [/(?:最终支付|本次支付|在线支付|支付金额|付款金额|应缴金额)$/, 4, '支付金额'],
+    [/(?:合计|总计)(?:金额|实付款|应付)?$/, 3, '合计'],
+    [/(?:券后|折后|优惠后)(?:到手)?(?:价|金额|价格)?$/, 2, '券后'],
+    [/(?:提交订单|立即下单|确认下单|确认订单|去支付|立即支付|确认支付|去付款|去结算)$/, 3, '下单按钮']
+  ];
+  const button = /^(?:提交订单|立即下单|确认下单|去支付|立即支付|确认支付|去付款|去结算)/;
+  const unrelated = /(?:商品|餐品|菜品|餐费|菜金|费用|加购|运费|打包|包装|配送|服务费|小计|原价|划线价|优惠金额|优惠|已减|已省|已抵|共减|抵扣|红包|起送|门槛|满减|满|补贴|返现|返还|奖励|膨胀|开通|购买|会员|另付|分期|首单|新客|新用户|余额|积分|每份)(?:费|金额|价格|使用后|后)?$/;
+
+  function classify(prefix, suffix, formatted, symbol) {
+    // Do not turn a split number, phone or order ID into a partial price.
+    if (/^\s*\d/.test(suffix) || (!symbol && /\d[ \t]+$/.test(prefix))) return null;
+    // '实付（含配送费¥2）¥17' and '实付(元):17' are common receipt layouts.
+    const left = prefix.replace(/\s+/g, '').replace(/人民币$/, '').replace(/[:：,，|·]+$/, '')
+      .replace(/\((?:元|含配送费|含包装费|含打包费|已优惠|含运费)[^()]{0,20}\)$/, '')
+      .replace(/[:：,，|·]+$/, '');
+    const right = suffix.replace(/\s+/g, '');
+    if (/[+−–—\-×*/￥¥.]$/.test(left) ||
+        /^(?:[.%折件份张个杯盒袋瓶包斤克公里时分秒天次号室层栋单人桌位楼星×*/]|[,，:：/\-]\d|起(?:送|售|价)?|减\d|立减|返\d|送\d|[a-zA-Z])/.test(right)) return null;
+
+    for (const [pattern, priority, evidence] of labels) {
+      const match = left.match(pattern);
+      if (!match) continue;
+      const preceding = left.slice(0, match.index);
+      // Item/coupon subtotals and conditional offers are not payable totals.
+      if (unrelated.test(preceding) && !(/(?:优惠后|折扣后)$/.test(preceding) && priority === 4)) return null;
+      if (priority < 4 && /(?:配送费|餐盒费|包装费|打包费|商品小计|合计已优惠|服务费|已优惠|优惠明细)$/.test(preceding)) return null;
+      if (evidence === '下单按钮' && !formatted) return null;
+      if (evidence === '券后') {
+        // A coupon price within a dish row is not the cost of a basket.
+        const row = prefix.trimEnd().split('\n').pop().replace(/\s+/g, '');
+        if (!/^(?:本单|订单|预计|预估|合计|总计|神|用)?(?:券后|折后|优惠后)/.test(row)) return null;
+      }
+      return {priority, evidence};
+    }
+
+    // A lone total often appears immediately before the order button.
+    // Require formatting plus a boundary, never the nearest arbitrary number.
+    const lastLine = prefix.split('\n').pop().trim();
+    if (!formatted || unrelated.test(left) || (lastLine && !/[\d元|·]$/.test(lastLine))) return null;
+    const following = right.replace(/^(?:已优惠|已省|已减|共优惠|共省|共减)[:：]?[-−]?¥?\d{1,4}(?:\.\d{1,2})?元?/, '');
+    return button.test(following) ? {priority: 3, evidence: '下单按钮'} : null;
+  }
+
+  function parseShot(text) {
+    const normalized = typeof text === 'string' ? text.slice(0, 40000).normalize('NFKC') : '';
+    const lines = normalized.replace(/[\u200B-\u200F\uFEFF]/g, '').split(/[\r\n]+/)
+      .map(line => line.trim()).filter(Boolean);
+    const source = lines.join('\n');
+    const amounts = new Map();
+    const money = /(¥\s*)?(\d+)(?:[ \t]*\.[ \t]*(\d+))?([ \t]*元)?/g;
+    let match;
+    while ((match = money.exec(source))) {
+      const [, symbol, whole, fraction, yuan] = match;
+      if (whole.length > 4 || (whole.length > 1 && whole[0] === '0') ||
+          (fraction && fraction.length > 2)) continue;
+      const prefix = source.slice(Math.max(0, match.index - 100), match.index);
+      const suffix = source.slice(money.lastIndex, money.lastIndex + 60);
+      const item = classify(prefix, suffix, !!(symbol || fraction || yuan), symbol);
+      if (!item) continue;
+      const value = Number(whole) * 100 + Number(((fraction || '') + '00').slice(0, 2));
+      const old = amounts.get(value);
+      if (!old || old.priority < item.priority) amounts.set(value, item);
+    }
+    const candidates = Array.from(amounts.keys()).sort((a, b) => amounts.get(b).priority - amounts.get(a).priority);
+    const top = amounts.get(candidates[0]);
+    const conflict = candidates.length > 1 && top.priority === amounts.get(candidates[1]).priority;
+    return {
+      platform: identifyPlatform(source),
+      cents: top && !conflict ? candidates[0] : null,
+      candidates,
+      evidence: conflict ? '金额冲突' : top ? top.evidence : '',
+      shop: identifyStore(lines)
+    };
+  }
+
+  root.parseShot = parseShot;
+})(globalThis);
+</script>
+<script>'use strict';
+const $=s=>document.querySelector(s);
+const root=$('#root'), sheet=$('#sheet'), api=window.FanAndroid;
+const icons={
+help:'<circle cx="12" cy="12" r="9"/><path d="M9 9a3 3 0 1 1 4.4 2.6c-1 .5-1.4 1.1-1.4 2M12 17h.01"/>',
+compare:'<path d="M3 8h17l-5-5M21 16H4l5 5"/>',
+heart:'<path d="M12 21 4 13C-3 6 6-1 12 6c6-7 15 0 8 7Z"/>',
+clock:'<path d="M3 10a9 9 0 1 1 1 7M3 4v6h6M12 7v5l4 2"/>',
+plus:'<path d="M5 12h14M12 5v14"/>',x:'<path d="m6 6 12 12M6 18 18 6"/>',
+scan:'<path d="M3 8V5q0-2 2-2h3M16 3h3q2 0 2 2v3M21 16v3q0 2-2 2h-3M8 21H5q-2 0-2-2v-3M2 12h20M7 8h10M7 16h6"/>',
+down:'<path d="m6 9 6 6 6-6"/>',back:'<path d="m15 5-7 7 7 7"/>',go:'<path d="M4 12h16m-7-7 7 7-7 7"/>',
+check:'<path d="m5 12 4 4L19 6"/>',note:'<path d="M6 3h12v18l-3-2-3 2-3-2-3 2ZM9 8h6M9 12h4"/>',
+copy:'<rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 5V3H4v12h1"/>',
+pic:'<rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="2"/><path d="m7 20 8-8 6 6"/>',
+shield:'<path d="M12 2 3 6v5q0 7 9 11 9-4 9-11V6Z"/><path d="m8 12 3 3 5-6"/>',
+bin:'<path d="M3 6h18M6 6l1 15h10l1-15M9 6V3h6v3M10 10v7M14 10v7"/>'
+};
+const icon=(id,size=20)=>'<svg class="ico" aria-hidden="true" width="'+size+'" height="'+size+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">'+icons[id]+'</svg>';
+const art=id=>'<svg aria-hidden="true" viewBox="0 0 '+({mascot:'205 196',bowl:'46 46',store:'48 48'})[id]+'" class="'+id+'"><use href="#'+id+'" width="100%" height="100%"/></svg>';
+const h=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const btn=(action,label,cls='',attrs='')=>'<button type="button" class="'+cls+'" data-do="'+action+'" '+attrs+'>'+label+'</button>';
+const price=n=>(n/100).toFixed(2);
+const cash=n=>'¥'+price(n);
+const parseMoney=str=>{const m=/^(\d{1,4})(?:[.．](\d{1,2}))?$/.exec(str.trim());return m?Number(m[1])*100+Number((m[2]||'').padEnd(2,'0')):null};
+const platforms=['淘宝闪购','美团外卖'], short=['淘宝','美团'];
+const mark=i=>'<span class="platform p'+i+'" aria-hidden="true">'+(i===0?'淘':'美')+'</span>';
+const demo={shop:'一碗小满（南园店）',dish:'照烧鸡腿饭 · 标准份 × 1',p:[2250,1790],fee:[0,0],demo:true};
+const time=t=>{const d=new Date(t),two=n=>String(n).padStart(2,'0');return (d.getFullYear()===new Date().getFullYear()?'':d.getFullYear()+'/')+(d.getMonth()+1)+'月'+d.getDate()+'日 '+two(d.getHours())+':'+two(d.getMinutes())};
+const total=r=>r.p.map((v,i)=>v+r.fee[i]);
+const winner=r=>{const [a,b]=total(r);return a===b?-1:a<b?0:1};
+const blank=()=>({shop:'',dish:'',p:['',''],fee:['',''],info:[null,null],confirm:false,more:false,notice:'',editId:null});
+const key='fanbibi.local.v1';
+let records=[],persistent=true,tab=0,showForm=false,d=blank(),current,sessionId=null,toastId;
+try{
+ const data=JSON.parse(localStorage.getItem(key)||'[]');
+ if(Array.isArray(data))records=data.filter(x=>x&&Number.isSafeInteger(x.t)&&x.t>0&&typeof x.shop==='string'&&typeof x.dish==='string'&&[x.p,x.fee].every(a=>Array.isArray(a)&&a.length===2&&a.every(v=>Number.isInteger(v)&&v>=0&&v<1000000))).slice(0,120);
+}catch{persistent=false}
+current=records[0]||demo;
+function save(){try{localStorage.setItem(key,JSON.stringify(records));persistent=true}catch{persistent=false;toast('本地存储不可用，本次结果仅在当前页面保留')}}
+function toast(msg){const t=$('#toast');t.textContent=String(msg);t.className='on';clearTimeout(toastId);toastId=setTimeout(()=>t.className='',3400)}
+window.nativeNotice=toast;
+// Only a locally saved, explicitly enabled meal is eligible for launch-time lookup.
+const autoKey='fanbibi.autoprice.v1';
+const nativeAuto=!!(api&&typeof api.start==='function'&&typeof api.isReady==='function');
+let home=true,prefs=null,configuring=false,busy=false,requestAt=0,lastAuto=null,autoError='';
+const clean=(s,min,max)=>typeof s==='string'&&s.trim().length>=min&&s.length<=max&&!/[\x00-\x1f\x7f]/.test(s);
+function validPrefs(p){
+ return p&&clean(p.shop,3,40)&&clean(p.dish,2,50)&&clean(p.area,3,20)&&!/\d{7}/.test(p.area)
+   &&typeof p.allowAdd==='boolean'&&typeof p.enabled==='boolean';
+}
+try{
+ const v=JSON.parse(localStorage.getItem(autoKey)||'null');
+ if(validPrefs(v))prefs=v;
+}catch{}
+let draftPrefs=prefs?{...prefs}:{shop:'',dish:'',area:'',enabled:true,allowAdd:false};
+function ready(){try{return nativeAuto&&api.isReady()===true}catch{return false}}
+function putPrefs(v){
+ try{if(v)localStorage.setItem(autoKey,JSON.stringify(v));else localStorage.removeItem(autoKey)}
+ catch{toast('设置保存失败，请检查本地存储。');return false}
+ prefs=v;return true;
+}
+function saveMeal(){
+ const v={shop:$('#branch').value.trim(),dish:$('#food').value.trim(),area:$('#area').value.trim(),
+  enabled:$('#autoOn').checked,allowAdd:$('#autoAdd').checked};
+ if(!validPrefs(v)){
+   $('#autoWarn').textContent='请填写完整店名、单品和至少三个字的收货点短语，不要填电话或详细地址。';return;
+ }
+ if(!putPrefs(v))return;
+ draftPrefs={...v};configuring=false;lastAuto=null;requestAt=0;autoError='';
+ if(ready()&&v.enabled)startPrice();else render();
+}
+function editMeal(record){
+ draftPrefs=prefs?{...prefs}:{shop:'',dish:'',area:'',enabled:true,allowAdd:false};
+ if(record){draftPrefs.shop=record.shop;draftPrefs.dish=record.dish;draftPrefs.allowAdd=false}
+ home=true;tab=0;configuring=true;showForm=false;render();
+}
+function setupCard(ok) {
+ const p=draftPrefs;
+ function field(id,title,value,eg,max){
+  return '<label class="configfield">'+title+'<input autocomplete="off" maxlength="'+max+'" id="'+id+'" value="'+h(value)+'" placeholder="'+h(eg)+'"></label>';
+ }
+ return '<section class="sheet setup"><div class="row"><h2>常点的一餐</h2>'+(prefs?btn('autoBack','取消','linkbtn'):'')+
+ '</div><p class="intro">首次设置一次。支持两边名称一致、无需选规格的单品，固定一份、即时配送。</p>'+
+ field('branch','门店全称，含分店名',p.shop,'例如 一碗小满（南园店）',40)+
+ field('food','餐品全名',p.dish,'例如 照烧鸡腿饭',50)+
+ field('area','两个平台都能看到的收货点短语',p.area,'例如 青禾大厦东门，勿填电话和门牌',20)+
+ '<label class="check"><input type="checkbox" id="autoOn" '+(p.enabled?'checked':'')+'><span><b>打开饭比比时自动查价</b><br>手机会在前台依次打开淘宝闪购、美团外卖。可随时停止。</span></label>'+
+ '<label class="check"><input type="checkbox" id="autoAdd" '+(p.allowAdd?'checked':'')+'><span><b>允许空购物车时选入一份</b><br>仅限上面的同名单品，可能留在购物车。不勾选时只查已有同款购物车。</span></label>'+
+ '<p class="smallprint">需要系统无障碍权限来读取可见控件和执行固定步骤。仅在本机保存设置。不会提交订单、买券或支付。</p><p id="autoWarn" role="alert"></p>'+
+ btn('autoSave',ok&&p.enabled?'保存并查价':'保存这份餐','primary wide')+
+ (prefs?btn('forget','删除自动查价设置','linkbtn wide'):'')+'</section>';
+}
+function autoHome(){
+ const ok=ready();
+ const latest=lastAuto,getting=busy;
+ const live=latest&&latest.p.map((v,i)=>Number.isInteger(v)&&v>=0&&v<1000000&&Number.isSafeInteger(latest.at[i])&&latest.at[i]>=requestAt&&latest.at[i]<=Date.now()+2000&&Date.now()-latest.at[i]<120000?v:null);
+ const complete=!getting&&live&&live.every(n=>n!=null)&&Math.abs(latest.at[0]-latest.at[1])<=90000;
+ const w=complete?winner({p:live,fee:[0,0]}):-1;
+ let title='打开就比价',sub='同一家店 · 同一份餐',large='',tag='淘宝闪购 × 美团外卖';
+ if(prefs&&!configuring){
+   title=!nativeAuto?'请使用安卓版':!ok?'等待开启服务':!prefs.enabled?'自动查价已暂停':'准备查价';
+   sub='按两边当前结算页应付金额比较';
+   if(getting){title='正在查价';sub='查完自动返回，随时可以停止';tag='正在查询 · '+platforms[latest.slot===1?1:0]}
+   else if(latest){
+    tag='本次查询 · '+time(requestAt);
+    title=complete?(w<0?'两边同价':platforms[w]+'更省'):'暂时无法比价';
+    if(complete){large='<div class="bigprice"><small>¥</small>'+price(Math.min(...live))+'</div>';
+      sub=w<0?'可以按送达时间选':'比'+short[1-w]+'少花 <strong>'+price(Math.abs(live[0]-live[1]))+'</strong> 元'}
+    else sub='缺少两边同期实付，不推荐平台';
+   }
+ }
+ const head='<section class="receipt"><div class="head autohead">'+art('mascot')+'<div class="heroText"><span class="tag">'+icon('compare',14)+tag+'</span><h1>'+title+'</h1>'+large+'<div class="saving">'+sub+'</div></div></div>';
+ let body='';
+ if(prefs&&!configuring){
+   body+='<div class="storeline"><span class="storeicon">'+art('store')+'</span><div class="grow"><h3>'+h(prefs.shop)+'</h3><div class="minor">'+h(prefs.dish)+' × 1 · 即时配送</div></div>'+(!getting?btn('autoEdit','修改','linkbtn'):'')+'</div><div class="tear"></div>';
+   body+=platforms.map((name,i)=>{
+    const known=live&&live[i]!=null;
+    const message=latest?(known?'结算页 · '+time(latest.at[i]).split(' ').pop():(latest.p[i]!=null?'已过期，请重查':latest.status[i]||'未读到报价')):'等待查询';
+    return '<div class="pricerow '+(i===w?'win':'')+'">'+mark(i)+'<div class="grow"><b>'+name+'</b><div class="minor">'+h(message)+'</div></div><strong>'+(known?cash(live[i]):'—')+'</strong></div>';
+   }).join('');
+   if(autoError)body+='<p class="warning">'+h(autoError)+'</p>';
+   if(getting)body+=btn('autoStop','停止查价','light wide');
+   else if(!nativeAuto)body+='<p class="smallprint">浏览器不能操作外卖 App。请在安卓手机安装后使用。</p>';
+   else if(!ok)body+='<p class="smallprint">在系统无障碍设置中开启饭比比。服务只在查价任务中读取和操作两个平台的界面。</p>'+btn('autoSettings','前往系统设置','primary wide');
+   else {
+    if(complete&&w>=0)body+=btn('open:'+w,'打开'+platforms[w]+'核对 '+icon('go',18),'primary wide');
+    else if(complete)body+='<div class="two">'+platforms.map((name,i)=>btn('open:'+i,'打开'+name,'light launch')).join('')+'</div>';
+    body+=btn('autoRun',latest?'重新查价':'立即查价',complete?'light wide':'primary wide');
+    body+='<div class="row"><span class="minor">'+(prefs.allowAdd?'空车可选入一份':'仅查已有同款购物车')+'</span>'+btn('autoToggle',prefs.enabled?'暂停自动查价':'启用自动查价','linkbtn')+'</div>';
+    if(complete)body+='<p class="smallprint">仅比较当前已选优惠，报价约两分钟后过期。付款前请复核地址、商品和金额。</p>';
+   }
+ }else body='<div class="pairline">'+mark(0)+'淘宝闪购 '+icon('compare',17)+mark(1)+'美团外卖</div>';
+ return '<div class="autoWrap">'+head+'<div class="bill">'+body+'</div></section>'+
+ ((!prefs||configuring)?setupCard(ok):'')+(!getting?'<div class="manualPath">'+btn('new','其他方式比价','linkbtn')+'</div>':'')+'</div>';
+}
+function startPrice(){
+ if(busy||!prefs||!ready())return;
+ tab=0;home=true;showForm=false;configuring=false;autoError='';
+ busy=true;requestAt=Date.now();
+ lastAuto={slot:0,p:[null,null],at:[0,0],status:['正在打开','等待查询']};render();
+ const id=requestAt;
+ try{api.start(JSON.stringify({shop:prefs.shop,dish:prefs.dish,area:prefs.area,allowAdd:prefs.allowAdd}))}
+ catch{busy=false;lastAuto=null;autoError='启动失败，请检查服务状态。';render();return}
+ setTimeout(()=>{if(busy&&requestAt===id){api.cancel();busy=false;lastAuto=null;autoError='查询超时，请重新打开。';render()}},145000);
+}
+window.onPriceState=s=>{
+ if(!prefs||!busy||!requestAt||!s||![s.p,s.at,s.status].every(a=>Array.isArray(a)&&a.length===2))return;
+ lastAuto={slot:s.slot,p:s.p.slice(),at:s.at.slice(),status:s.status.slice()};
+ busy=s.running===true;
+ const [a,b]=s.at;
+ if(!busy&&s.p.every(v=>Number.isInteger(v)&&v>=0&&v<1000000)
+     &&s.at.every(t=>Number.isSafeInteger(t)&&t>=requestAt&&t<=Date.now()+2000&&Date.now()-t<120000)&&Math.abs(a-b)<=90000){
+  const row={t:Math.max(a,b),shop:prefs.shop,dish:prefs.dish,p:s.p.slice(),fee:[0,0],automatic:true};
+  records=[row,...records.filter(x=>x.t!==row.t)].slice(0,120);save();
+ }
+ tab=0;home=true;showForm=configuring=false;render(false);
+};
+window.onFanReady=()=>{if(prefs&&!configuring&&home&&!tab&&!busy)render(false)};
+window.onFanOpen=()=>{
+ if(!nativeAuto||busy||sheet.open||configuring||!prefs)return;
+ home=true;showForm=false;tab=0;
+ if(prefs.enabled&&ready())startPrice();else render();
+};
+function autoClick(action,id){
+ if(busy&&action!=='autoStop')return true;
+ switch(action){
+  case 'autoSettings':api.settings();break;
+  case 'autoToggle':if(putPrefs({...prefs,enabled:!prefs.enabled}))render(false);break;
+  case 'autoEdit':editMeal();break;
+  case 'autoChoose':editMeal(records.find(x=>x.t===Number(id)));break;
+  case 'autoBack':configuring=false;render();break;
+  case 'autoSave':saveMeal();break;
+  case 'autoRun':startPrice();break;
+  case 'autoStop':busy=false;lastAuto=null;requestAt=0;autoError='本次已停止。';api.cancel();render();break;
+  case 'forget':modal('删除常查设置？','<p>将清除这份餐和收货点短语，停止以后自动查价。已有比价记录可在记录页单独清除。</p>'+btn('autoForget','确认删除','danger wide'));break;
+  case 'autoForget':if(putPrefs(null)){sheet.close();lastAuto=null;requestAt=0;editMeal()}break;
+  default:return false;
+ }
+ return true;
+}
+setInterval(()=>{if(home&&lastAuto&&!busy&&!tab&&!configuring&&!sheet.open)render(false)},15000);
+
+function nav(){
+ return '<nav>'+['比价','常点','记录'].map((v,i)=>btn('nav:'+i,icon(['compare','heart','clock'][i],22)+v,i===tab?'active':'',i===tab?'aria-current="page"':'')).join('')+'</nav>';
+}
+function receipt(r){
+ const cost=total(r),w=winner(r),delta=Math.abs(cost[0]-cost[1]),fresh=r.t===sessionId&&Date.now()-r.t<600000;
+ const tag=r.demo?'示例比价':(fresh?'本次比价':'历史比价')+' · '+time(r.t);
+ const title=w<0?'两边同价':(fresh||r.demo?platforms[w]+'更省':short[w]+'当时更省');
+ const head='<section class="receipt"><div class="head">'+art('mascot')+'<div class="heroText"><span class="tag">'+icon(r.demo?'note':'clock',14)+tag+'</span><h1>'+title+'</h1><div class="bigprice"><small>¥</small>'+price(Math.min(...cost))+'</div><div class="saving">'+(w<0?'可以按送达时间选':'比'+short[1-w]+'少花 <strong>'+price(delta)+'</strong> 元')+'</div></div></div>';
+ const info='<div class="storeline"><span class="storeicon">'+art('store')+'</span><div><h3>'+h(r.shop||'这份外卖')+'</h3><div class="minor">'+h(r.dish||'同一份餐 · 同一收货地')+'</div></div></div>';
+ const rows=platforms.map((name,i)=>'<div class="pricerow '+(i===w?'win':'')+'">'+mark(i)+'<b>'+name+'</b>'+(i===w?'<span class="winlabel">更省</span>':'')+'<strong>'+cash(cost[i])+'</strong></div>').join('');
+ const lines=r.demo?[['餐品',2800,2800],['打包费',200,200],['配送费',250,190],['满减和用券',-1000,-1400],['结算实付',...r.p]]:[['结算实付',...r.p],['额外买券',...r.fee],['本单总花费',...cost]];
+ const table='<table><thead><tr><th>费用</th><th>淘宝闪购</th><th>美团外卖</th></tr></thead><tbody>'+lines.map(([title,...vals])=>'<tr><td>'+title+'</td>'+vals.map(n=>'<td>'+(n<0?'−':'')+cash(Math.abs(n))+'</td>').join('')+'</tr>').join('')+'</tbody></table>';
+ const fees='<details class="breakdown"><summary><span>'+icon('note',16)+(r.demo?'已含打包费、配送费和优惠':r.fee.some(Boolean)?'已计入额外买券的费用':'按两边结算实付比较')+'</span><b>明细 '+icon('down',15)+'</b></summary>'+table+'<p>'+(r.demo?'美团多优惠 4 元，配送费再少 0.60 元。示例价格仅用于体验。':'实付金额已计入平台优惠与配送等费用。另买券的花费只加一次。')+'</p></details>';
+ let actions='';
+ if(!r.demo)actions='<div class="actions">'+(api&&fresh&&w>=0?btn('open:'+w,'打开'+platforms[w]+icon('go',18),'primary'):'')+btn('reuse:'+r.t,'再比这单','light')+btn('edit:'+r.t,'更正金额','linkbtn')+'</div><p class="small">记录时间为确认时间。下单前请复核平台最新应付金额。</p>';
+ return head+'<div class="bill">'+info+'<div class="tear"></div>'+rows+fees+actions+'</div></section>';
+}
+function platformInput(i){
+ const p=d.info[i];
+ let details='';
+ if(p){
+   const isMismatch=p.platform!=null&&p.platform!==i;
+   const photo=p.thumb?btn('photo:'+i,'<img alt="放大查看结算截图" src="'+p.thumb+'">','thumb'):'';
+   const suggestions=p.candidates.length>1?'<div class="candidates">'+p.candidates.slice(0,5).map(n=>btn('cand:'+i+':'+n,cash(n),'smallbtn')).join('')+'</div>':'';
+   const label=isMismatch?'疑似'+platforms[p.platform]+'，请核对':p.cents==null?(p.candidates.length?'多个金额，请选实付':'未读到金额，请手填'):'识别到「'+p.evidence+'」· 请核对';
+   details='<div class="recognized">'+photo+'<div class="grow"><div class="'+(isMismatch||p.cents===null?'warn':'')+'">'+h(label)+'</div>'+(p.shop?'<div class="shoptext">'+h(p.shop)+'</div>':'')+suggestions+'</div>'+btn('clear:'+i,icon('x',16),'square','aria-label="移除此项"')+'</div>';
+ }
+ return '<div class="entry"><div class="entryline">'+mark(i)+'<div><b>'+platforms[i]+'</b><div class="entryactions">'+(api?btn('pick:'+i,icon('pic',14)+'选图'):'')+btn('paste:'+i,icon('copy',13)+'贴文字')+'</div></div><label class="money"><span>¥</span><input id="amt'+i+'" data-field="p'+i+'" aria-label="'+platforms[i]+'实付金额" inputmode="decimal" autocomplete="off" maxlength="8" placeholder="0.00" value="'+h(d.p[i])+'"></label></div>'+details+'</div>';
+}
+function form(){
+ const mismatched=d.info[0]?.shop&&d.info[1]?.shop&&d.info[0].shop!==d.info[1].shop;
+ const title=d.editId?'更正记录':'比一单';
+ const lookup=api&&d.shop&&!d.editId&&!d.info.every(Boolean)?'<div class="lookup"><h3>'+h(d.shop)+'</h3><p>'+h(d.dish)+'</p><div class="two">'+platforms.map((name,i)=>btn('lookup:'+i,mark(i)+name,'launch')).join('')+'</div><p>点平台复制店名并打开，粘贴到搜索框即可。</p></div>':'';
+ const native=api?btn('pick:2',icon('scan',20)+' 选两张结算截图','light wide'):'';
+ const more='<details class="optional" id="more" '+(d.more?'open':'')+'><summary>额外买券费用<span>选填 '+icon('down',16)+'</span></summary><p>只填为这单另付、且未包含在实付里的钱。</p><div class="two">'+platforms.map((n,i)=>'<label>'+n+'<input inputmode="decimal" aria-label="'+n+'额外购券费" data-field="fee'+i+'" placeholder="¥ 0.00" maxlength="8" value="'+h(d.fee[i])+'"></label>').join('')+'</div></details>';
+ return '<section class="form sheet"><div class="row"><h2>'+btn('back',icon('back'),'mobile square','aria-label="返回结果"')+title+'</h2>'+(d.info.some(Boolean)||d.p.some(Boolean)?btn('swap',icon('compare',16)+' 对调平台','linkbtn'):btn('templates',icon('heart',16)+' 从常点选','linkbtn'))+'</div><p class="intro">'+(api?'选图识别或填写实付。请核对平台和金额。':'填两个结算实付，或粘贴从截图复制的文字。')+'</p>'+lookup+native+
+ '<div class="pair">'+platformInput(0)+platformInput(1)+'</div><div id="threshold" aria-live="polite"></div>'+
+ ((mismatched||d.notice)?'<div class="warning">'+h(mismatched?'两张图的店名不同，请先核对具体分店。':d.notice)+'</div>':'')+more+
+ '<div class="two namefields"><label>门店 <em>选填</em><input data-field="shop" placeholder="店名和分店" autocomplete="off" maxlength="40" value="'+h(d.shop)+'"></label><label>餐品 <em>选填</em><input data-field="dish" maxlength="50" autocomplete="off" placeholder="品名、规格和份数" value="'+h(d.dish)+'"></label></div>'+
+ '<label class="check"><input type="checkbox" id="confirm" '+(d.confirm?'checked':'')+'>已确认同一分店、同款同量、同一地址和配送方式，并核对了同一时段的两笔实付</label><div id="error" role="alert"></div>'+btn('calculate',(d.editId?'更新比价':'看看哪边更省')+' '+icon('go',19),'primary wide')+
+ '<p class="small">'+icon('shield',14)+(persistent?'只在本机记录比价，填好门店和餐品可存为常点':'当前页面无法持久保存记录')+'</p>'+(d.info.some(Boolean)||d.shop||d.editId?'<div class="reset">'+btn('reset','重新填写','linkbtn')+'</div>':'')+'</section>';
+}
+function list(){
+ let items='';
+ if(tab===1){
+   const groups=new Map;
+   for(const r of records){
+    if(!r.shop||!r.dish)continue;
+    const id=JSON.stringify([r.shop,r.dish]);
+    if(!groups.has(id))groups.set(id,[]);
+    groups.get(id).push(r);
+   }
+   for(const g of groups.values()){
+    const r=g[0], recent=g.slice(0,7),wins=[0,1].map(i=>recent.filter(v=>winner(v)===i).length);
+    const stats='近 '+recent.length+' 次 · 淘宝更省 '+wins[0]+' 次，美团更省 '+wins[1]+' 次';
+    const hint=wins[0]===wins[1]?'两边都看看':'可先看'+platforms[Number(wins[1]>wins[0])];
+    items+='<article><div class="row"><div class="storeline"><span class="storeicon">'+art('store')+'</span><div><h3>'+h(r.shop)+'</h3><div class="minor">'+h(r.dish)+'</div></div></div>'+btn('autoChoose:'+r.t,'设为常查','light')+'</div><div class="stats">'+stats+'<b>'+hint+'</b></div></article>';
+   }
+ } else {
+   items=records.map(r=>{
+     const w=winner(r),t=total(r);
+     return '<article><div class="row"><span class="minor">'+time(r.t)+'</span>'+btn('delete:'+r.t,icon('bin',17),'square','aria-label="删除本条记录"')+'</div><h3>'+h(r.shop||'这份外卖')+'</h3><div class="minor">'+h(r.dish)+'</div><div class="stats">淘宝 '+cash(t[0])+'　美团 '+cash(t[1])+'<b>'+(w<0?'同价':short[w]+'省 '+cash(Math.abs(t[0]-t[1])))+'</b></div><div class="actions">'+btn('view:'+r.t,'查看明细','linkbtn')+btn('reuse:'+r.t,'再比一次','light')+'</div></article>';
+   }).join('');
+ }
+ return '<section class="list"><div class="row"><h2>'+(tab===1?'我的常点':'比价记录')+'</h2>'+(tab===2&&records.length?btn('delete:all','全部清空','linkbtn'):'')+'</div><p class="intro">'+(tab===1?'同名门店和餐品自动归在一起。历史低价仅供参考。':'保留最近 120 次比价，金额包含为这单另付的券费。')+'</p>'+(items||'<div class="empty">'+art('mascot')+'<h3>'+(tab===1?'还没有常点的餐':'还没有比价记录')+'</h3><p>'+(tab===1?'比价时填上门店和餐品，下次就能直接选。':'示例不会计入历史。')+'</p>'+btn('new','比一单 '+icon('go',17),'primary')+'</div>')+'</section>';
+}
+function threshold(){
+ const field=$('#threshold');if(!field)return;
+ const amts=d.p.map(parseMoney),extra=d.fee.map(v=>v.trim()?parseMoney(v):0);
+ let hint='';
+ if(amts.filter(n=>n!=null).length===1&&extra.every(n=>n!=null)){
+  const i=amts[0]==null?1:0,limit=amts[i]+extra[i]-extra[1-i];
+  hint=limit>0?platforms[1-i]+'实付低于 '+cash(limit)+' 才更省。':'按当前买券费用，另一边无法更低。';
+ }
+ field.textContent=hint;
+}
+function render(scroll=true){
+ const head='<header><div class="brand">'+art('bowl')+'饭比比</div>'+nav()+btn('help',icon('help',23),'square','aria-label="使用说明"')+'</header>';
+ const mobileActions='<div class="mobile start">'+btn(api?'pick:2':'new',icon(api?'scan':'plus',21)+(api?'选两张结算截图':'比一单'),'primary wide')+(api?btn('new','手动填写或粘贴文字','linkbtn'):'<p class="small">可手填实付或粘贴结算文字</p>')+'</div>';
+ if(home&&!tab){root.innerHTML=head+'<main class="single autohome">'+autoHome()+'</main>';if(scroll)window.scrollTo(0,0);return}
+ root.innerHTML=head+'<main class="'+(tab?'single':showForm?'editing':'result')+'">'+(tab?list():'<div class="left">'+receipt(current)+mobileActions+'</div>'+form())+'</main>';
+ if($('#more'))$('#more').ontoggle=e=>{if(e.target.isConnected)d.more=e.target.open};
+ threshold();
+ if(scroll)window.scrollTo(0,0);
+}
+function refreshReceipt(){
+ if(!home&&tab===0&&!showForm&&current.t===sessionId&&Date.now()-sessionId>=600000){
+  sessionId=null;render(false);
+ }
+}
+function modal(title,body){
+ sheet.innerHTML='<div class="row"><h2>'+h(title)+'</h2>'+btn('close',icon('x'),'square','aria-label="关闭"')+'</div>'+body;
+ if(!sheet.open)sheet.showModal();
+}
+function openForm(next){
+ home=false;configuring=false;d=next;tab=0;showForm=true;render();
+}
+function resetInput(i){d.info[i]=null;d.p[i]='';d.fee[i]='';d.confirm=false;d.notice=''}
+function fail(msg,el){$('#error').textContent=msg;el?.focus();$('#error').scrollIntoView({block:'nearest'});return false}
+function calculate(){
+ const p=d.p.map(parseMoney),fee=d.fee.map(v=>v.trim()?parseMoney(v):0);
+ for(let i=0;i<2;i++){
+   if(p[i]==null)return fail('请填写'+platforms[i]+'的实付金额，最多两位小数。',$('#amt'+i));
+   if(fee[i]==null){$('#more').open=true;return fail('请检查'+platforms[i]+'的买券费用。',$('[data-field="fee'+i+'"]'))}
+ }
+ if(d.info[0]?.platform!=null&&d.info[0].platform===d.info[1]?.platform)return fail('两份内容都识别为'+platforms[d.info[0].platform]+'。请换一份，或移除识别结果后手填。');
+ if(d.info.some((x,i)=>x?.platform!=null&&x.platform!==i))return fail('平台似乎反了，请对调或移除错误的识别结果。');
+ if(!d.confirm)return fail('请先核对两边的门店、餐品、地址、时间和实付金额。',$('#confirm'));
+ const r={shop:d.shop.trim(),dish:d.dish.trim(),p,fee,t:d.editId||Math.max(Date.now(),(records[0]?.t||0)+1)};
+ if(d.editId)records=records.map(x=>x.t===d.editId?r:x);
+ else records=[r,...records].slice(0,120);
+ current=r;sessionId=r.t;d=blank();showForm=false;tab=0;save();render();
+}
+function accept(shots){
+ if(!Array.isArray(shots)||shots.length===0)return toast('没有读到截图，请手填金额。');
+ if(sheet.open)sheet.close();
+ if(!showForm&&d.editId)d=blank();
+ const results=shots.slice(0,2).map(s=>{
+  const p=parseShot(s.text);
+  p.thumb=typeof s.thumb==='string'&&/^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(s.thumb)?s.thumb:'';
+  return {p,slot:s.slot};
+ });
+ if(results.length===2){
+  if(results[0].p.platform===1||results[1].p.platform===0)results.reverse();
+  results[0].slot=0;results[1].slot=1;
+ }
+ d.notice='';
+ for(const {p,slot} of results){
+  const i=slot===0||slot===1?slot:p.platform??(d.p[0]||d.info[0]?1:0);
+  d.info[i]=p;d.p[i]=p.cents==null?'':price(p.cents);d.fee[i]='';
+  if(!d.shop&&p.shop)d.shop=p.shop;
+  else if(d.shop&&p.shop&&d.shop!==p.shop)d.notice='识别的店名与填写的店名不同，请核对具体分店。';
+  if(p.platform==null&&slot===2)d.notice='请核对图片对应的平台，顺序相反时可对调。';
+ }
+ if(!d.notice&&results.length===2&&results.some(r=>r.p.platform==null))d.notice='请核对两张图对应的平台，顺序相反时可对调。';
+ if(d.info[0]?.platform!=null&&d.info[0].platform===d.info[1]?.platform)d.notice='两份内容似乎来自同一平台，请重新选择。';
+ d.confirm=false;openForm(d);
+}
+window.receiveShots=accept;
+setInterval(refreshReceipt,30000);
+function back(){
+ if(sheet.open){sheet.close();return true}
+ if(busy){autoClick("autoStop");return true}
+ if(configuring&&prefs){configuring=false;render();return true}
+ if(tab||!home||showForm){home=true;if(d.editId)d=blank();tab=0;showForm=false;render();return true}
+ return false;
+}
+window.handleAndroidBack=back;
+root.addEventListener('input',e=>{
+ const field=e.target.dataset.field;
+ if(e.target.id==='confirm'){d.confirm=e.target.checked;$('#error').textContent='';return}
+ if(!field)return;
+ if(field==='dish'||field==='shop')d[field]=e.target.value;
+ else d[field.slice(0,-1)][Number(field.slice(-1))]=e.target.value;
+ $('#error').textContent='';
+ threshold();
+ if(d.confirm){d.confirm=false;$('#confirm').checked=false}
+});
+document.addEventListener('click',e=>{
+ const b=e.target.closest('button[data-do]');if(!b)return;
+ const [action,id,val]=b.dataset.do.split(':'),i=Number(id);
+ if(autoClick(action,id))return;
+ const r=records.find(r=>r.t===i);
+ switch(action){
+ case 'nav':home=true;configuring=false;if(d.editId)d=blank();tab=i;showForm=false;render();break;
+ case 'back':case 'close':back();break;
+ case 'new':openForm(d.editId?blank():d);break;
+ case 'templates':tab=1;render();break;
+ case 'view':if(r){home=false;current=r;tab=0;showForm=false;render()}break;
+ case 'reuse':case 'edit':
+   if(!r)break;
+   const n=blank();n.shop=r.shop;n.dish=r.dish;
+   if(action==='edit'){n.editId=r.t;n.p=r.p.map(price);n.fee=r.fee.map(f=>f?price(f):'');n.more=r.fee.some(Boolean)}
+   openForm(n);break;
+ case 'delete':
+   modal(id==='all'?'清空本机记录？':'删除这次比价？','<p>对应的常点统计会同步更新。删除后无法恢复。</p><div class="actions">'+btn('close','取消','light')+btn('remove:'+id,'确认删除','danger')+'</div>');break;
+ case 'remove':
+   records=id==='all'?[]:records.filter(x=>x.t!==i);
+   if(id==='all'||current.t===i)current=records[0]||demo;
+   if(id==='all'||d.editId===i)d=blank();
+   sheet.close();save();render();break;
+ case 'reset':openForm(blank());break;
+ case 'pick':
+   if(api){if(!showForm&&i===2&&d.editId)d=blank();api.pick(i)}break;
+ case 'lookup':if(api&&d.shop.trim())api.openShop(i,d.shop.trim());break;
+ case 'open':if(api)api.openApp(i);break;
+ case 'paste':
+   modal('粘贴'+platforms[i]+'结算文字','<p>从系统相册中复制包含“实付”或“需支付”的文字。无需粘贴姓名、电话和地址。</p><textarea id="pasted" aria-label="结算文字" rows="5" maxlength="12000" placeholder="例如　实付 ¥21.50"></textarea>'+btn('read:'+i,'提取金额','primary wide'));$('#pasted').focus();break;
+ case 'read':
+   const txt=$('#pasted').value;if(!txt.trim()){$('#pasted').placeholder='请先粘贴结算文字';return}
+   accept([{text:txt,slot:i}]);break;
+ case 'swap':d.p.reverse();d.fee.reverse();d.info.reverse();d.confirm=false;d.notice='';render(false);break;
+ case 'cand':d.p[i]=price(Number(val));d.confirm=false;render(false);break;
+ case 'clear':resetInput(i);render(false);break;
+ case 'photo':modal('核对'+platforms[i],'<img class="fullshot" alt="本次选择的截图" src="'+d.info[i].thumb+'">');break;
+ case 'calculate':calculate();break;
+ case 'help':
+   if(home){modal('自动查价怎么用','<h3>首次设置常点的一餐</h3><p>先在两边登录并选好相同的收货地址，填写完整分店和无需选规格的单品。收货点短语仅用于在两侧的地址栏中核对，不会帮你修改地址。</p><h3>打开后自动查两边</h3><p>启用系统服务后，按固定步骤在前台查找并核对订单预览。若已允许，只有明确空车时才选入一件。可点停止条终止。不会清空购物车、领取付费券、提交订单或付款。</p><h3>读不到就留空</h3><p>未核对到分店、单份餐品、收货点、即时配送和应付金额时不评价哪家便宜。系统不允许操作或平台未提供相关控件时，查价可能失败。</p><h3>本地数据</h3><p>设置中可移除收货点短语和常查餐品。“记录”可清除本机的比价历史。关闭系统服务可撤销访问权限。</p>'+btn('close','知道了','primary wide'));break}
+   modal('饭比比怎么用','<h3>两边都停在提交订单前</h3><p>选同一分店、餐品规格、份数和收货地址，分别用好优惠券，看含配送和打包的最终实付。</p><h3>核对数字，再比总花费</h3><p>'+(api?'从相册分享两张截图，或在这里选图。识别可能有误，点击小图核对。':'这是离线体验版。可直接填写金额，或粘贴系统相册提取的文字。安卓工程另含选图识别。')+'为这一单单独花钱买的券，记在“额外买券费用”里。已包含在实付里的不用再加。</p><h3>下次少填两项</h3><p>填好门店和餐品后，“常点”会记住它们。再次比价会清空旧金额。当前没有连接平台账号，价格以平台结算页为准。</p><h3>你的记录</h3><p>只在本机保存填写的门店、餐品、金额和时间。截图与粘贴原文不存入历史。可在“记录”清空。不会自动下单或付款。</p>'+btn('close','知道了','primary wide'));break;
+ }
+});
+sheet.addEventListener('close',()=>{if(!sheet.open)sheet.replaceChildren()});
+document.addEventListener('visibilitychange',()=>{
+ if(!document.hidden)refreshReceipt();
+});
+render();
+if(nativeAuto)setTimeout(()=>{if(api.isLaunch?.()&&!document.hidden&&home&&!tab)window.onFanOpen()},350);
+</script>
+</body></html>

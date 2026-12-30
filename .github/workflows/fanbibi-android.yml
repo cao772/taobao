@@ -1,0 +1,38 @@
+name: FanBiBi Android
+on:
+  pull_request:
+    paths:
+      - 'MealMate/**'
+      - '.github/workflows/fanbibi-android.yml'
+permissions:
+  contents: read
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: MealMate
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.10.2'
+          cache-disabled: true
+      - name: Test routes, quote validation, and launch logic
+        run: |
+          bash tests/check.sh
+          git diff --exit-code -- app/src/main/assets/index.html
+      - name: Assemble debug APK
+        run: |
+          gradle --no-daemon --console=plain :app:assembleDebug
+          test -s app/build/outputs/apk/debug/app-debug.apk
