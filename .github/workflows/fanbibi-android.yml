@@ -1,0 +1,62 @@
+name: FanBiBi Android
+on:
+  pull_request:
+    paths:
+      - 'MealMate/**'
+      - '.github/workflows/fanbibi-android.yml'
+permissions:
+  contents: read
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: MealMate
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.10.2'
+          cache-disabled: true
+      - name: Test routes, quote validation, and launch logic
+        run: |
+          bash tests/check.sh
+          git diff --exit-code -- app/src/main/assets/index.html
+      - name: Assemble debug APK
+        run: |
+          gradle --no-daemon --console=plain :app:assembleDebug
+          test -s app/build/outputs/apk/debug/app-debug.apk
+      - name: Verify signature and check the merged permissions
+        run: |
+          set -euo pipefail
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          cd app/build/outputs/apk/debug
+          "$tools/apksigner" verify app-debug.apk
+          "$tools/aapt" dump permissions app-debug.apk > permissions.txt
+          cat permissions.txt
+          if grep -Eq "android.permission.(INTERNET|QUERY_ALL_PACKAGES|READ_SMS|READ_CONTACTS|READ_MEDIA_IMAGES|RECORD_AUDIO|READ_EXTERNAL_STORAGE)'" permissions.txt; then
+            echo "Unexpected runtime or network permission" >&2
+            exit 1
+          fi
+          sha256sum app-debug.apk > SHA256SUMS
+          cat SHA256SUMS
+      - name: Preserve the debug build for device checks
+        uses: actions/upload-artifact@v4
+        with:
+          name: fanbibi-debug
+          retention-days: 14
+          if-no-files-found: error
+          path: |
+            MealMate/app/build/outputs/apk/debug/app-debug.apk
+            MealMate/app/build/outputs/apk/debug/SHA256SUMS
+            MealMate/app/build/outputs/apk/debug/permissions.txt
