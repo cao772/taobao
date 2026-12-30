@@ -13,6 +13,11 @@ final class PriceSession {
     private boolean seen;
     int confirmedCents = -1;
 
+    PriceSession(int platform, String query) {
+        this.shop = this.dish = this.area = "";
+        this.route = new AutoRoute(platform, query);
+    }
+
     PriceSession(int platform, String shop, String dish, String area, boolean allowAdd) {
         this.shop = shop;
         this.dish = dish;

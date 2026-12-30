@@ -164,3 +164,55 @@ main.autohome{max-width:550px}
 .smallprint{font-size:12px;line-height:1.65;color:#5d7169;margin:12px 0}
 .setup .intro{margin-bottom:13px}
 @media(max-width:375px){.autohead .tag{font-size:10px}.pairline{gap:6px}.setup{padding:16px}.autohead .heroText{max-width:66%}}
+
+/* Daily dish search */
+.dishPage .dishHero{display:block;min-height:0;padding:25px 21px 17px;background:linear-gradient(128deg,#e2f9c5,#b6f2c4)}
+.dishHero .heroText{width:65%;min-height:94px;display:flex;flex-direction:column;justify-content:center;gap:13px;padding-bottom:16px}
+.dishHero h1{font-size:clamp(20px,6vw,28px);margin:0;letter-spacing:-.05em}
+.dishHero .mascot{width:33%;max-width:144px;top:6px;right:3%;bottom:auto}
+.dishPair{display:flex;align-items:center;gap:5px;font-size:12px;color:#285c42;white-space:nowrap}
+.dishPair .platform{height:20px;width:20px;border-radius:6px;font-size:13px}
+.dishPair>span:not(.platform){opacity:.72;margin:0 2px}
+.dishQuery{display:flex;align-items:center;background:white;border-radius:18px;min-height:54px;box-shadow:0 4px 14px #0a673014;padding:5px 5px 5px 14px;gap:9px;color:var(--leaf)}
+.dishQuery:focus-within{outline:2px solid #159362;outline-offset:1px}
+.dishQuery input{width:100%;min-width:0;flex:1;border:0;outline:0;background:transparent;padding:0;height:40px;font-size:16px;color:var(--ink)}
+.dishQuery input::placeholder,.dishPage .configfield input::placeholder{color:#6b7e73;font-size:14px}
+.dishQuery .primary,.dishChoice .primary{min-height:44px;padding:10px 15px;border-radius:14px;font-size:14px}
+.dishPage .bill{padding-bottom:14px}
+.dishDestination{min-height:48px;border-bottom:1px dashed var(--line);color:var(--mid);font-size:13px}
+.dishDestination>span{display:flex;gap:5px;align-items:center}
+.dishDestination button,.dishFixed{min-height:44px}
+.dishPage .configfield{margin:16px 0 5px}
+.dishPage .configfield input{font-size:16px}
+.dishPage .smallprint{margin:8px 0 0;overflow-wrap:anywhere}
+.dishPage .dishConsent{margin:13px 0 0;line-height:1.5}
+.dishConsent b{font-size:14px;color:var(--ink)}
+.dishConsent span span{display:block;font-size:12px;color:var(--mid);margin-top:3px}
+.dishPage #searchWarn:not(:empty){color:#9c3d13;background:#fff3df;padding:9px 12px;margin-top:12px;border-radius:12px}
+.dishResults,.dishEmpty{margin-top:19px}
+.dishResults h2,.dishEmpty h2{font-size:18px;margin-bottom:3px}
+.dishResults>p{margin-bottom:12px}
+.dishChoice{display:flex;align-items:center;gap:11px;margin-bottom:9px;padding:14px}
+.dishChoice .storeicon{width:42px;height:42px;border-radius:13px}
+.dishChoice h3{font-size:16px}
+.dishChoice p{margin-top:3px}
+.dishFixed{display:flex;margin:8px auto 0;color:var(--mid)}
+.dishEmpty{padding:18px}
+.dishStates{padding-top:7px}
+.dishStates .pricerow:last-child{margin-bottom:0}
+.dishStates .current{background:#effbef;border-color:#a9e5c6}
+.dishPulse{width:10px;height:10px;border-radius:50%;background:#139a6c;box-shadow:0 0 0 5px #c7f1d8;margin-right:8px;flex-shrink:0}
+@media(prefers-reduced-motion:no-preference){.dishPulse{animation:dishGlow 1s ease-in-out infinite alternate}@keyframes dishGlow{to{opacity:.42}}}
+@media(max-width:375px){
+ .dishPage .dishHero{padding:17px 14px 14px}
+ .dishHero .heroText{min-height:80px;gap:10px}
+ .dishHero .mascot{right:2%;top:8px;width:33%}
+ .dishPair{gap:3px;font-size:11px}
+ .dishPair .platform{width:17px;height:17px;font-size:11px}
+ .dishQuery{gap:6px;padding-left:10px}
+ .dishQuery input::placeholder{font-size:12px}
+ .dishQuery .primary,.dishChoice .primary{padding-inline:11px}
+ .dishPage .bill{padding-inline:14px}
+ .dishChoice{gap:9px;padding:12px}
+ .dishChoice .storeicon{display:none}
+}

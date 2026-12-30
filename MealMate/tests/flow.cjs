@@ -28,7 +28,7 @@ function client(native=false,initial='[]'){
  return {run,field,tap,input,confirm,calls,shots:window.receiveShots,html:()=>field('#root').innerHTML,saved:()=>saved};
 }
 const a=client();
-assert.match(a.html(),/打开就比价/);assert.doesNotMatch(a.html(),/示例比价/);assert.doesNotMatch(a.html(),/选两张结算截图/);
+assert.match(a.html(),/今天想吃什么/);assert.doesNotMatch(a.html(),/示例比价/);assert.doesNotMatch(a.html(),/选两张结算截图/);
 a.tap('nav:2');assert.match(a.html(),/还没有比价记录/);
 a.tap('new');a.tap('calculate');assert.match(a.field('#error').textContent,/淘宝闪购/);
 a.input('p0','19.10');assert.match(a.field('#threshold').textContent,/美团外卖实付低于 ¥19.10/);

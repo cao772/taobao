@@ -38,12 +38,21 @@ final class AutoRoute {
     }
 
     private enum Phase {
-        START, BACK, CATEGORY, SEARCH, FILLED, RESULTS, OPENING, MENU, ADDED, CHECKOUT, QUOTE, STOP
+        START, BACK, LEFT_MENU, CATEGORY, SEARCH, FILLED, RESULTS, OPENING, MENU, ADDED, CHECKOUT, QUOTE, STOP
     }
 
     private static final String[] SEARCH = {"搜索", "搜一搜", "搜索一下"};
     private static final String[] FIELD = {"搜索商家或商品", "搜索商品或店铺", "搜索店铺", "搜索商家",
             "搜索店铺或商品", "搜索商家、商品", "搜索商家/商品", "搜索外卖商家或商品"};
+    private static final String[] FOOD_FIELDS = {"搜索商家或商品", "搜索商家、商品", "搜索商家/商品", "搜索外卖商家或商品"};
+    private static final String[] MENU_TABS = {"点餐", "点菜", "点单", "菜单", "全部菜品"};
+    private static final String[] HINTS = {"历史搜索", "搜索历史", "搜索发现", "热门搜索", "猜你想搜", "搜索建议"};
+    private static final String[] FILTERS = {"综合排序", "距离优先", "距离最近", "全部商家"};
+    private static final String[] LIST_TABS = {"综合", "筛选", "商家", "店铺"};
+    private static final Pattern TAKEOUT = Pattern.compile("配送费|起送|外卖配送|蜂鸟专送|美团专送|预计送达|商家自送|蜂鸟众包|美团快送");
+    private static final Pattern BRANCH = Pattern.compile(
+            ".{2,39}店[)】\\]]?|.+\\([^()]{0,18}(?:路|街|巷|镇|村|园区|校区|大学城|广场|大厦|中心|地铁站|车站|机场|商场|东门|西门|南门|北门)\\)");
+    private static final Pattern GLOBAL_SEARCH = Pattern.compile("搜索宝贝|搜索淘宝|搜索天猫|搜索商品或品牌|淘宝热搜|全网搜索");
     private static final String[] ADD = {"+", "加购", "加入购物车", "加入餐袋", "添加到购物车"};
     private static final String[] CHECKOUT = {"去结算", "结算"};
     // Markers only. Never include a submit control in the action allowlist.
@@ -78,7 +87,10 @@ final class AutoRoute {
 
     private final int platform;
     private final String input, shop, dish;
-    private final boolean allowAdd;
+    private final boolean allowAdd, discovery;
+    private final String keyword;
+    private int beforeSubmit, candidateFrame, candidateTick = -1;
+    private boolean refreshRequired;
     private Phase phase = Phase.START;
     private String failure;
     private int ticks, idle, scrolls;
@@ -93,6 +105,19 @@ final class AutoRoute {
         this.shop = norm(input);
         this.dish = norm(dish);
         this.allowAdd = allowAdd;
+        this.keyword = "";
+        this.discovery = false;
+    }
+
+    // Search is intentionally a separate mode: no store, product, basket or
+    // checkout action is reachable until the caller starts a pricing route.
+    AutoRoute(int platform, String keyword) {
+        this.platform = platform;
+        this.input = keyword == null ? "" : keyword;
+        this.keyword = norm(input);
+        this.shop = this.dish = "";
+        this.allowAdd = false;
+        this.discovery = true;
     }
 
     private static String norm(String s) {
@@ -159,7 +184,7 @@ final class AutoRoute {
     }
 
     /** -1 is absent. -2 is ambiguous or unsafe. Never run a negative index. */
-    private static final class Screen {
+    static final class Screen {
         final List<Node> nodes;
         final String[] text;
         int signature;
@@ -258,6 +283,38 @@ final class AutoRoute {
             return result;
         }
 
+        boolean takeout() {
+            // The previous search query itself cannot establish the surrounding channel.
+            for (int i = 0; i < text.length; i++) {
+                if (nodes.get(i).editable) continue;
+                if (TAKEOUT.matcher(text[i]).find()
+                        || oneOf(text[i], "外卖商家", "外卖搜索", "外卖美食", "搜索外卖商家或商品", "美食外卖")
+                        || (!nodes.get(i).clickable && oneOf(text[i], "淘宝闪购", "美团外卖", "外卖"))) return true;
+            }
+            return false;
+        }
+
+        // All stages must agree on a results page, even when store cards have
+        // their own cart, ordering tabs and independently clickable add buttons.
+        boolean resultPage() {
+            return has(FILTERS) || (has(LIST_TABS) && takeout());
+        }
+
+        boolean menuPage() {
+            if (!has(MENU_TABS) || resultPage() || has(HINTS) || contains(OTHER_SEARCH) || contains(GLOBAL_SEARCH)
+                    || has("立即支付", "去支付", "去付款", "立即下单", "确认支付", "确认付款", "支付订单")
+                    || !(contains(EMPTY) || contains(COUNT) || has(CHECKOUT))) return false;
+            int field = editor();
+            if (field != -1 && (field < 0 || !oneOf(text[field], "搜索店内商品", "搜索店内菜品", "店内搜索")))
+                return false;
+            int branches = 0;
+            for (int i = 0; i < nodes.size(); i++) {
+                if (hasCheckoutMarker(nodes.get(i).text)) return false;
+                if (BRANCH.matcher(text[i]).matches() && !nodes.get(i).editable) branches++;
+            }
+            return branches == 1;
+        }
+
         boolean finalPage() {
             boolean title = false, details = false;
             for (int i = 0; i < nodes.size(); i++) {
@@ -278,14 +335,34 @@ final class AutoRoute {
         }
     }
 
+    static boolean mayLeaveMenu(List<Node> nodes) {
+        if (nodes == null || nodes.isEmpty()) return false;
+        Screen s = new Screen(nodes);
+        return s.valid && !s.contains(RISK) && !s.contains(LOADING) && s.menuPage();
+    }
+
     Action step(List<Node> nodes) {
         if (phase == Phase.STOP) return stop(failure);
-        if (platform < 0 || platform > 1 || shop.isEmpty() || dish.isEmpty()
+        if (platform < 0 || platform > 1) return stop("未知平台");
+        if (discovery) {
+            if (input.length() > 28 || !keyword.matches("[\\p{L}\\p{N}()·+&-]+")
+                    || !keyword.matches(".*\\p{L}.*") || keyword.matches(".*[0-9]{7,}.*")
+                    || RISK.matcher(keyword).find()
+                    || UNSAFE.matcher(keyword).find() || isSensitiveField(keyword)
+                    || input.matches("(?s).*[\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}].*")
+                    || isSearchLabel(keyword) || oneOf(keyword, ADD) || oneOf(keyword, CHECKOUT))
+                return stop("请只填写想吃的餐品名");
+        } else if (shop.isEmpty() || dish.isEmpty()
                 || shop.equals(dish) || input.length() > 100 || dish.length() > 100
                 || input.indexOf('\n') >= 0 || input.indexOf('\r') >= 0
                 || UNSAFE.matcher(shop).find() || oneOf(shop, ADD) || oneOf(shop, CHECKOUT)
                 || oneOf(shop, SEARCH) || oneOf(shop, FIELD)) return stop("请核对门店全称和单品名称");
-        if (++ticks > 110 || ++idle > 18) return stop("等待页面超时，请手动核对");
+        if (++ticks > 110 || ++idle > 18) {
+            if (!discovery) return stop("等待页面超时，请手动核对");
+            if (phase == Phase.RESULTS) return stop("未能确认本轮搜索结果，请换个关键词重试");
+            if (phase == Phase.BACK || phase == Phase.LEFT_MENU) return stop("未能从上次点餐页返回外卖搜索");
+            return stop("未能确认外卖搜索入口");
+        }
         if (nodes == null || nodes.isEmpty()) {
             pendingAdd = -1;
             return waitFor("等待页面显示");
@@ -294,6 +371,11 @@ final class AutoRoute {
         if (!s.valid) return stop("页面结构不完整");
         if (s.contains(RISK)) return stop("遇到验证、登录或交易状态，已停止");
         if (s.contains(LOADING)) {
+            // A repeated keyword can yield an identical page after a loading screen.
+            if (discovery && phase == Phase.RESULTS) {
+                navigated = false;
+                refreshRequired = false;
+            }
             pendingAdd = -1;
             return waitFor("等待页面加载");
         }
@@ -306,7 +388,8 @@ final class AutoRoute {
                 return new Action("quote", -1, "核对新结算页");
             }
             // A checkout restored from a previous run is never a fresh quote.
-            if (phase == Phase.START) return move(Phase.BACK, "back", -1, "返回菜单刷新上次结算");
+            if (phase == Phase.START) return move(Phase.BACK, "back", -1,
+                    discovery ? "从上次订单预览返回" : "返回菜单刷新上次结算");
             if (phase == Phase.BACK) return waitFor("等待返回菜单");
             return stop("意外进入结算页，请手动核对");
         }
@@ -318,9 +401,10 @@ final class AutoRoute {
         scrolled = false;
 
         if (s.contains(OTHER_SEARCH)) return stop("当前为地址或个人信息页面");
-        boolean hints = s.has("历史搜索", "搜索历史", "搜索发现", "热门搜索", "猜你想搜", "搜索建议");
+        boolean hints = s.has(HINTS);
+        if (discovery) return discover(s, hints);
         int title = s.uniqueText(shop);
-        boolean results = s.has("综合排序", "距离优先", "距离最近", "全部商家");
+        boolean results = s.resultPage();
         boolean inMenu = s.has(CHECKOUT) || s.has("清空购物车", "点菜", "点餐", "已选商品")
                 || s.contains(EMPTY) || s.contains(COUNT);
         if (phase == Phase.MENU || phase == Phase.ADDED || (title >= 0 && inMenu && !results)) {
@@ -343,7 +427,7 @@ final class AutoRoute {
         if (phase == Phase.OPENING || phase == Phase.BACK) return waitFor("等待目标菜单");
         if (inMenu && title < 0 && (s.has(CHECKOUT) || s.contains(EMPTY))) return waitFor("未找到指定分店");
 
-        boolean list = results || s.has("综合", "筛选", "商家", "店铺");
+        boolean list = results || s.has(LIST_TABS);
         int editor = s.editor();
         boolean searched = phase == Phase.RESULTS || (list && !hints);
         if (searched && !hints && title == -2) return stop("结果中有多家同名分店");
@@ -356,40 +440,118 @@ final class AutoRoute {
             if (s.has("未找到相关商家", "没有搜索结果", "暂无搜索结果")) return stop("未找到该分店");
             return list && !hints ? scroll(s, "查找指定分店") : waitFor("等待搜索结果");
         }
+        return search(s, hints, list, editor, false);
+    }
+
+    private Action discover(Screen s, boolean hints) {
+        int editor = s.editor();
+        if (editor == -2) return stop("搜索框不唯一");
+        boolean list = s.has(FILTERS) || s.has(LIST_TABS);
+        if (s.contains(GLOBAL_SEARCH)) {
+            // A cold marketplace home may still have a dedicated takeout tab.
+            if (phase == Phase.START && !list && !hints) {
+                int tab = platform == 0 ? s.button("淘宝闪购") : s.button("外卖", "美团外卖");
+                if (tab >= 0) return click(Phase.CATEGORY, tab, "进入外卖频道");
+            }
+            return stop("无法确认外卖搜索入口");
+        }
+        if (phase == Phase.START || phase == Phase.BACK || phase == Phase.LEFT_MENU) {
+            if (s.menuPage()) {
+                if (phase == Phase.LEFT_MENU) return waitFor("等待离开上次的门店");
+                return move(Phase.LEFT_MENU, "backMenu", -1, "返回外卖搜索页");
+            }
+            if (!list && (s.has(MENU_TABS) || s.has(CHECKOUT) || s.contains(EMPTY)))
+                return waitFor("等待确认门店页面");
+        }
+        if (phase == Phase.RESULTS) {
+            if (hints) return waitFor("等待搜索结果");
+            if (s.has("未找到相关商家", "没有搜索结果", "暂无搜索结果", "未找到相关商品"))
+                return stop("未搜到相关餐品");
+            // A dish name in a result card cannot prove the search query.
+            boolean echo = editor >= 0 && keyword.equals(s.text[editor]);
+            if (editor == -1) {
+                for (String label : s.text) {
+                    if (oneOf(label, FILTERS) || oneOf(label, LIST_TABS)) break;
+                    if (keyword.equals(label)) { echo = true; break; }
+                }
+            }
+            if (!echo || !s.resultPage())
+                return waitFor("核对本次搜索词和结果列表");
+            // A list header can render several frames before the first card.
+            if (idle < 7 && !s.contains(BRANCH)) return waitFor("等待分店和餐品加载");
+            int digest = resultDigest(s);
+            if (refreshRequired && digest == beforeSubmit) return waitFor("等待旧结果刷新");
+            if (candidateFrame != digest || candidateTick + 1 != ticks) {
+                candidateFrame = digest;
+                candidateTick = ticks;
+                return waitFor("核对商家和餐品");
+            }
+            candidateTick = ticks;
+            return new Action("results", -1, "已读取本轮搜索结果");
+        }
+        // After leaving a verified ordering menu, the platform may omit delivery
+        // labels. The old query must still match a dish in a distinct branch card.
+        // A cold start cannot rely on that previous navigation or generic filters.
+        boolean restored = list && !hints && s.has(SEARCH) && (s.takeout()
+                || (phase == Phase.LEFT_MENU && s.has(FILTERS) && editor >= 0
+                && !DishCards.read(s.nodes, s.text[editor]).isEmpty()));
+        return search(s, hints, list, editor, restored);
+    }
+
+    // Ignore a changing ETA, banner or promotion when deciding whether results
+    // actually changed. Keep only a digest of store names and the queried dishes.
+    private int resultDigest(Screen s) {
+        int value = 1;
+        for (int i = 0; i < s.text.length; i++) {
+            String text = s.text[i];
+            if (!s.nodes.get(i).editable && (BRANCH.matcher(text).matches() || text.contains(keyword)))
+                value = 31 * value + text.hashCode();
+        }
+        return value;
+    }
+
+    private Action submit(Screen s, boolean list, boolean hints) {
+        int button = s.button(SEARCH);
+        if (button == -1) return waitFor("等待搜索按钮");
+        if (discovery && list && !hints) {
+            beforeSubmit = resultDigest(s);
+            refreshRequired = true;
+        }
+        return click(Phase.RESULTS, button, discovery ? "搜索餐品" : "搜索指定分店");
+    }
+
+    private Action search(Screen s, boolean hints, boolean list, int editor, boolean restored) {
+        String term = discovery ? keyword : shop;
         if (phase == Phase.FILLED) {
             if (editor == -2) return stop("搜索框不唯一");
-            if (editor < 0 || !s.text[editor].equals(shop)) return waitFor("核对搜索内容");
-            int submit = s.button(SEARCH);
-            return submit == -1 ? waitFor("等待搜索按钮") : click(Phase.RESULTS, submit, "搜索指定分店");
+            if (editor < 0 || !s.text[editor].equals(term)) return waitFor("核对搜索内容");
+            return submit(s, list, hints);
         }
-
-        if (phase == Phase.START && !list && !hints && !s.has(FIELD)) {
+        boolean opening = phase == Phase.START || phase == Phase.LEFT_MENU || phase == Phase.BACK;
+        if (opening && !list && !hints && !s.has(FIELD)) {
             int entry = platform == 0 ? s.button("淘宝闪购") : s.button("外卖", "美团外卖");
             if (entry != -1) return click(Phase.CATEGORY, entry, "进入外卖频道");
         }
         if (editor == -2) return stop("搜索框不唯一");
+        boolean enteredSearch = phase == Phase.SEARCH || phase == Phase.CATEGORY;
+        String[] fields = discovery && !enteredSearch ? FOOD_FIELDS : FIELD;
         if (editor >= 0) {
             String field = s.text[editor];
-            // Apps can restore an unrelated search or address editor at launch.
-            // A generic search button or an empty field alone never identifies takeout.
-            boolean enteredSearch = phase == Phase.SEARCH || phase == Phase.CATEGORY;
-            boolean known = oneOf(field, FIELD) || (s.has(FIELD) && field.isEmpty())
-                    || (enteredSearch && (oneOf(field, SEARCH) || field.equals(shop)
+            boolean known = restored || oneOf(field, fields) || (s.has(fields) && field.isEmpty())
+                    || (enteredSearch && (oneOf(field, SEARCH) || field.equals(term)
                     || (s.has(SEARCH) && (field.isEmpty() || list || hints || phase == Phase.SEARCH))));
-            if (!known || UNSAFE.matcher(field).find() || isSensitiveField(field)) return stop("无法确认这是门店搜索框");
-            if (field.equals(shop)) {
-                int submit = s.button(SEARCH);
-                return submit == -1 ? waitFor("等待搜索按钮") : click(Phase.RESULTS, submit, "搜索指定分店");
-            }
+            if (!known || UNSAFE.matcher(field).find() || isSensitiveField(field))
+                return stop("无法确认这是外卖搜索框");
+            if (field.equals(term)) return submit(s, list, hints);
             return move(Phase.FILLED, "input", editor, input);
         }
         if (phase == Phase.SEARCH) return waitFor("等待搜索框");
-        int search = s.button(FIELD);
+        int search = s.button(fields);
         if (search == -1 && phase == Phase.CATEGORY
                 && (platform == 0 ? s.has("淘宝闪购") : s.has("外卖", "美团外卖"))
                 && idle < 4) return waitFor("等待外卖频道");
-        if (search == -1 && phase == Phase.CATEGORY) search = s.button(SEARCH);
-        if (search != -1) return click(Phase.SEARCH, search, "打开门店搜索");
+        if (search == -1 && (phase == Phase.CATEGORY || restored)) search = s.button(SEARCH);
+        if (search != -1) return click(Phase.SEARCH, search, discovery ? "打开餐品搜索" : "打开门店搜索");
         return waitFor("等待外卖搜索入口");
     }
 
@@ -526,7 +688,7 @@ final class AutoRoute {
             return waitFor("等待核对购物车中的单品和数量");
         }
         if (!allowAdd) return stop("空购物车，未开启允许加购");
-        if (!s.has("点餐", "点菜", "点单", "菜单", "全部菜品")) return waitFor("等待确认门店点餐页");
+        if (!s.has(MENU_TABS)) return waitFor("等待确认门店点餐页");
         if (row.add < 0) return waitFor("等待单品的独立加购按钮");
         if (pendingAdd != row.add || addFrame != s.signature || addTick + 1 != ticks) {
             pendingAdd = row.add;

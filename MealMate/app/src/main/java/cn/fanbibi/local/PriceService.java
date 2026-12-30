@@ -25,6 +25,8 @@ import org.json.JSONObject;
 
 import java.text.Normalizer;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
 import java.util.regex.Pattern;
 
 /**
@@ -66,6 +68,8 @@ public final class PriceService extends AccessibilityService {
     private static final class State {
         int slot;
         long requestAt;
+        boolean search;
+        final JSONArray matches = new JSONArray();
         final long[] prices = {-1, -1}, at = {0, 0};
         final String[] status = {"待查询", "待查询"};
 
@@ -78,7 +82,8 @@ public final class PriceService extends AccessibilityService {
             }
             String json = "{\"requestAt\":" + requestAt + ",\"running\":" + running
                     + ",\"slot\":" + slot + ",\"p\":" + p
-                    + ",\"at\":" + times + ",\"status\":" + notes + "}";
+                    + ",\"at\":" + times + ",\"status\":" + notes
+                    + (search ? ",\"kind\":\"search\",\"matches\":" + matches : "") + "}";
             if (!running) pending = json;
             MainActivity.priceState(json, !running);
         }
@@ -86,13 +91,14 @@ public final class PriceService extends AccessibilityService {
 
     private static final class Job {
         final State state = new State();
-        final String shop, dish, area;
+        final String shop, dish, area, query;
+        List<DishCards.Item> first = Collections.emptyList();
         final boolean allowAdd;
         final long started = SystemClock.elapsedRealtime();
         long launched;
         String expected = "", previous = "";
         PriceSession session;
-        boolean wentBack, added;
+        boolean wentBack, leftMenu, added;
         int actions;
 
         Job(String json) throws Exception {
@@ -100,6 +106,19 @@ public final class PriceService extends AccessibilityService {
             JSONObject obj = new JSONObject(json);
             state.requestAt = obj.getLong("requestAt");
             if (state.requestAt <= 0) throw new IllegalArgumentException();
+            state.search = "search".equals(obj.optString("kind"));
+            if (state.search) {
+                query = field(obj, "query", 1, 28);
+                String term = compact(query);
+                if (FORBIDDEN_TARGET.matcher(term).find() || AutoRoute.isSensitiveField(term)
+                        || BLOCK.matcher(term).find() || !term.matches("[\\p{L}\\p{N}()·+&-]+")
+                        || !term.matches(".*\\p{L}.*") || term.matches(".*[0-9]{7}.*"))
+                    throw new IllegalArgumentException();
+                shop = dish = area = "";
+                allowAdd = false; // discovery is read-only, even if a caller sets allowAdd
+                return;
+            }
+            query = "";
             shop = field(obj, "shop", 3, 40);
             dish = field(obj, "dish", 2, 50);
             area = field(obj, "area", 3, 20);
@@ -132,7 +151,7 @@ public final class PriceService extends AccessibilityService {
         try {
             s.job = new Job(json);
         } catch (Exception invalid) {
-            error("请检查门店、餐品和收货点短语");
+            error("请检查菜名、分店或收货点，请勿输入个人信息");
             return;
         }
         try {
@@ -283,11 +302,12 @@ public final class PriceService extends AccessibilityService {
         Job j = job;
         int slot = j.state.slot;
         j.previous = j.expected.isEmpty() ? getPackageName() : j.expected;
-        j.wentBack = j.added = false;
+        j.wentBack = j.leftMenu = j.added = false;
         j.actions = 0;
-        j.session = new PriceSession(slot, j.shop, j.dish, j.area, j.allowAdd);
+        j.session = j.state.search ? new PriceSession(slot, j.query)
+                : new PriceSession(slot, j.shop, j.dish, j.area, j.allowAdd);
         j.launched = SystemClock.elapsedRealtime();
-        progress("正在打开");
+        progress(j.state.search ? "正在打开外卖搜索" : "正在打开");
         String[] packages = slot == 0 ? new String[]{TAOBAO} : new String[]{TAKEOUT, MEITUAN};
         for (String pkg : packages) {
             try {
@@ -348,7 +368,23 @@ public final class PriceService extends AccessibilityService {
                             finish("遇到登录、验证或交易状态，已停止", true);
                         } else sideDone(a.value);
                         return;
+                    case "results": {
+                        if (!j.state.search || page.checkout) {
+                            finish("未能确认外卖搜索页", true);
+                            return;
+                        }
+                        List<DishCards.Item> items = DishCards.read(page.nodes, j.query);
+                        if (j.state.slot == 0) j.first = items;
+                        else {
+                            // No page text, individual search histories or list prices cross the bridge.
+                            for (DishCards.Item item : DishCards.common(j.first, items))
+                                j.state.matches.put(new JSONArray().put(item.shop).put(item.dish));
+                        }
+                        sideDone(items.isEmpty() ? "未识别到明确的分店和餐品" : "找到 " + items.size() + " 份可核对的餐品");
+                        return;
+                    }
                     case "quote":
+                        if (j.state.search) { finish("搜餐时已停止进入结算", true); return; }
                         int slot = j.state.slot;
                         j.state.prices[slot] = j.session.confirmedCents;
                         j.state.at[slot] = System.currentTimeMillis();
@@ -359,13 +395,14 @@ public final class PriceService extends AccessibilityService {
                         break;
                     case "click":
                     case "back":
+                    case "backMenu":
                     case "input":
                     case "scroll":
                         if (++j.actions > 21 || !act(j, page, a)) {
                             finish("页面或操作目标已变，查价停止", true);
                             return;
                         }
-                        progress("input".equals(a.type) ? "填写门店名称" : a.value);
+                        progress("input".equals(a.type) ? (j.state.search ? "填写菜名" : "填写门店名称") : a.value);
                         break;
                     default:
                         finish("操作不在允许范围内", true);
@@ -403,6 +440,12 @@ public final class PriceService extends AccessibilityService {
                 j.wentBack = true;
                 return performGlobalAction(GLOBAL_ACTION_BACK);
             }
+            if ("backMenu".equals(a.type)) {
+                if (!j.state.search || j.leftMenu || check.checkout
+                        || j.actions != (j.wentBack ? 2 : 1) || !AutoRoute.mayLeaveMenu(check.nodes)) return false;
+                j.leftMenu = true;
+                return performGlobalAction(GLOBAL_ACTION_BACK);
+            }
             if (a.index < 0 || a.index >= check.live.size()) return false;
             AccessibilityNodeInfo target = check.live.get(a.index);
             if (!target.refresh() || !target.isVisibleToUser() || !target.isEnabled() || target.isPassword()
@@ -413,20 +456,24 @@ public final class PriceService extends AccessibilityService {
                         && target.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD);
             }
             if ("input".equals(a.type)) {
-                if (!target.isEditable() || check.checkout || !j.shop.equals(a.value)
+                String term = j.state.search ? j.query : j.shop;
+                if (!target.isEditable() || check.checkout || !term.equals(a.value)
                         || FORBIDDEN_TARGET.matcher(compact(label(target))).find()
                         || AutoRoute.isSensitiveField(label(target))
                         || AutoRoute.isSensitiveField(safe(target.getContentDescription()))
                         || (Build.VERSION.SDK_INT >= 26
                             && AutoRoute.isSensitiveField(safe(target.getHintText())))) return false;
                 Bundle arg = new Bundle();
-                arg.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, j.shop);
+                arg.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, term);
                 return target.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, arg);
             }
             if (!"click".equals(a.type) || !target.isClickable() || target.isEditable()
                     || target.isScrollable() || check.checkout) return false;
             String action = check.allowedClick(a.index, compact(j.shop));
             if (action.isEmpty()) return false;
+            if (j.state.search && !AutoRoute.isSearchLabel(action)
+                    && !(j.state.slot == 0 ? action.equals("淘宝闪购")
+                    : action.equals("美团外卖") || action.equals("外卖"))) return false;
             if (ADD.matcher(action).matches()) {
                 if (!j.allowAdd || j.added) return false;
                 j.added = true;
@@ -514,7 +561,7 @@ public final class PriceService extends AccessibilityService {
                         || FORBIDDEN_TARGET.matcher(compact(safe(live.get(i).getContentDescription()))).find())
                     return "";
                 if (NAV.matcher(value).matches() || AutoRoute.isSearchLabel(value)
-                        || ADD.matcher(value).matches() || value.equals(shop)) {
+                        || ADD.matcher(value).matches() || (!shop.isEmpty() && value.equals(shop))) {
                     if (!approved.isEmpty() && !value.equals(approved)) return "";
                     approved = value;
                 }

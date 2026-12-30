@@ -431,8 +431,22 @@ public final class MainActivity extends Activity {
                         + result + "))", ack -> {
                     if (web != destination || delivering != result || current.get() != this) return;
                     delivering = null;
-                    if ("true".equals(ack)) PriceService.ackResult(result);
-                    else notice("查价结果未能显示，请重新打开饭比比。");
+                    if ("true".equals(ack)) {
+                        PriceService.ackResult(result);
+                        // A unique search result can start a quote only after native state is idle.
+                        if (canInteract()) {
+                            try {
+                                JSONObject delivered = new JSONObject(result);
+                                if ("search".equals(delivered.optString("kind"))) {
+                                    long id = delivered.getLong("requestAt");
+                                    destination.evaluateJavascript("window.onSearchAck && window.onSearchAck("
+                                            + id + ")", null);
+                                }
+                            } catch (org.json.JSONException invalid) {
+                                notice("请重新搜餐。");
+                            }
+                        }
+                    } else notice("查价结果未能显示，请重新打开饭比比。");
                 });
             }
         }

@@ -1,38 +1,6 @@
 'use strict';
-const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict'),path=require('node:path');
-const scripts=Array.from(fs.readFileSync(path.join(__dirname,'../app/src/main/assets/index.html'),'utf8').matchAll(/<script>([\s\S]*?)<\/script>/g),x=>x[1]);
-function device({allowed=true,launched=true,store=new Map(),now=null}={}){
- const calls=[],elements={},docEvents={},soon=[],timers=new Map();
- class Clock extends Date {static now(){return now??Date.now()}}
- function tick(ms){
-  now=Clock.now()+ms;
-  for(const [fn,at] of timers)if(at<=now){timers.delete(fn);fn()}
- }
- const window={scrollTo(){},FanAndroid:{
-  isLaunch:()=>launched,isReady:()=>allowed,start:s=>calls.push(JSON.parse(s)),cancel:()=>calls.push('cancel'),
-  settings:()=>calls.push('settings'),openApp:i=>calls.push(Number(i))
- }};
- const field=id=>elements[id]||=( {open:false,textContent:'',value:'',innerHTML:'',addEventListener(type,f){this[type]=f},focus(){},showModal(){this.open=true},close(){this.open=false}} );
- const context=vm.createContext({
-  Date:Clock,window,document:{hidden:false,querySelector:field,addEventListener(type,f){docEvents[type]=f}},
-  localStorage:{getItem:k=>store.get(k)||null,setItem:(k,v)=>store.set(k,v),removeItem:k=>store.delete(k)},
-  setTimeout:(f,n)=>{if(n<500)soon.push(f);else timers.set(f,Clock.now()+n);return f},
-  clearTimeout(f){timers.delete(f)},setInterval(){}
- });
- const run=s=>vm.runInContext(s,context);
- const load=()=>{scripts.forEach(run)};
- const tap=name=>docEvents.click({target:{closest:()=>({dataset:{do:name}})}});
- function setup(enabled,allowAdd){
-  field('#branch').value='一碗小满（南园店）';field('#food').value='鸡腿饭';field('#area').value='青禾大厦东门';
-  field('#autoOn').checked=enabled;field('#autoAdd').checked=allowAdd;tap('autoSave')
- }
- function reply(prices,at=[Date.now(),Date.now()],running=false){
-  window.onPriceState({running,slot:1,p:prices,status:['已读到','未核实'],at})
- }
- const get=()=>field('#root').innerHTML;
- return {field,store,calls,tick,load,setup,reply,get,run,tap,window,go:()=>soon.splice(0).forEach(f=>f()),allow(){allowed=true},revoke(){allowed=false}};
-}
-const a=device();a.load();a.go();assert.match(a.get(),/常点的一餐/);assert.doesNotMatch(a.get(),/示例比价|选两张结算截图|其他方式比价/);
+const device=require('./device.cjs'),assert=require('node:assert/strict');
+const a=device();a.load();a.go();assert.match(a.get(),/今天想吃什么/);assert.doesNotMatch(a.get(),/示例比价|选两张结算截图|其他方式比价/);
 assert.equal(a.calls.length,0);a.setup(true,true);assert.equal(a.calls.length,1);
 assert.equal(a.calls[0].allowAdd,true);assert.equal(a.calls[0].shop,'一碗小满（南园店）');
 a.window.onFanOpen();assert.equal(a.calls.length,1);

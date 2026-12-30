@@ -187,12 +187,14 @@ setInterval(refreshReceipt,30000);
 function back(){
  if(sheet.open){sheet.close();return true}
  if(busy){autoClick("autoStop");return true}
- if(configuring&&prefs){configuring=false;render();return true}
+ if(configuring){configuring=false;if(prefs)render();else showSearch(true);return true}
+ if(!tab&&home&&!browsing){showSearch(true);return true}
  if(tab||!home||showForm){home=true;if(d.editId)d=blank();tab=0;showForm=false;render();return true}
  return false;
 }
 window.handleAndroidBack=back;
 root.addEventListener('input',e=>{
+ if(searchInput(e.target))return;
  if(e.target.id==='autoOn'){
    $('[data-do="autoSave"]').textContent=ready()&&e.target.checked?'保存并查价':'保存这份餐';return;
  }
@@ -216,7 +218,7 @@ document.addEventListener('click',e=>{
  if(autoClick(action,id))return;
  const r=records.find(r=>r.t===i);
  switch(action){
- case 'nav':home=true;configuring=false;if(d.editId)d=blank();tab=i;showForm=false;render();break;
+ case 'nav':if(!i){showSearch(true);break}home=true;configuring=false;if(d.editId)d=blank();tab=i;showForm=false;render();break;
  case 'back':case 'close':back();break;
  case 'new':if(sheet.open)sheet.close();openForm(d.editId?blank():d);break;
  case 'templates':tab=1;render();break;
@@ -224,7 +226,8 @@ document.addEventListener('click',e=>{
  case 'reuse':case 'edit':
    if(!r)break;
    if(action==='reuse'&&(nativeAuto||r.automatic)){
-     if(prefs&&r.shop===prefs.shop&&r.dish===prefs.dish)startPrice();
+     if(r.automatic&&r.fromSearch)reuseSearch(r);
+     else if(prefs&&r.shop===prefs.shop&&r.dish===prefs.dish)startPrice();
      else editMeal(r);
      break;
    }
@@ -254,13 +257,13 @@ document.addEventListener('click',e=>{
  case 'photo':modal('核对'+platforms[i],'<img class="fullshot" alt="本次选择的截图" src="'+d.info[i].thumb+'">');break;
  case 'calculate':calculate();break;
  case 'help':
-   if(home){modal('自动查价怎么用','<h3>首次设置常点的一餐</h3><p>先在两边登录并选好相同的收货地址，填写完整分店和无需选规格的单品。收货点短语仅用于在两侧的地址栏中核对，不会帮你修改地址。</p><h3>打开后自动查两边</h3><p>启用系统服务后，按固定步骤在前台查找并核对订单预览。若已允许，只有明确空车时才选入一件。可点停止条终止。不会清空购物车、领取付费券、提交订单或付款。</p><h3>读不到就留空</h3><p>未核对到分店、单份餐品、收货点、即时配送和应付金额时不评价哪家便宜。系统不允许操作或平台未提供相关控件时，查价可能失败。</p><h3>本地数据</h3><p>设置中可移除收货点短语和常查餐品。“记录”可清除本机的比价历史。关闭系统服务可撤销访问权限。</p>'+btn('close','知道了','primary wide')+btn('new','其他方式比价','linkbtn wide'));break}
+   if(home){modal('自动查价怎么用','<h3>直接搜今天想吃的菜</h3><p>填一次收货点，在首页输入菜名。手机会依次搜索淘宝闪购和美团外卖。仅列出当前能核对的同名分店和同款单品。只有一项匹配且已允许空车加购时会自动继续，多项时点选一份。只比较本轮订单预览的实付价，不把列表起价当成实付。</p><h3>也可以设置常查餐</h3><p>先在两边登录并选好相同的收货地址，填写完整分店和无需选规格的单品。收货点短语仅用于在两侧的地址栏中核对，不会帮你修改地址。</p><h3>打开后自动查两边</h3><p>启用系统服务后，按固定步骤在前台查找并核对订单预览。若已允许，只有明确空车时才选入一件。可点停止条终止。不会清空购物车、领取付费券、提交订单或付款。</p><h3>读不到就留空</h3><p>未核对到分店、单份餐品、收货点、即时配送和应付金额时不评价哪家便宜。系统不允许操作或平台未提供相关控件时，查价可能失败。</p><h3>本地数据</h3><p>“更改收货点”里可清除搜餐收货点，常查餐设置单独管理。“记录”可清除本机的比价历史。关闭系统服务可撤销访问权限。</p>'+btn('close','知道了','primary wide')+btn('new','其他方式比价','linkbtn wide'));break}
    modal('饭比比怎么用','<h3>两边都停在提交订单前</h3><p>选同一分店、餐品规格、份数和收货地址，分别用好优惠券，看含配送和打包的最终实付。</p><h3>核对数字，再比总花费</h3><p>'+(api?'从相册分享两张截图，或在这里选图。识别可能有误，点击小图核对。':'这是离线体验版。可直接填写金额，或粘贴系统相册提取的文字。安卓工程另含选图识别。')+'为这一单单独花钱买的券，记在“额外买券费用”里。已包含在实付里的不用再加。</p><h3>下次少填两项</h3><p>填好门店和餐品后，“常点”会记住它们。再次比价会清空旧金额。当前没有连接平台账号，价格以平台结算页为准。</p><h3>你的记录</h3><p>只在本机保存填写的门店、餐品、金额和时间。截图与粘贴原文不存入历史。可在“记录”清空。不会自动下单或付款。</p>'+btn('close','知道了','primary wide'));break;
  }
 });
 sheet.addEventListener('close',()=>{if(!sheet.open)sheet.replaceChildren()});
 document.addEventListener('visibilitychange',()=>{
- if(!document.hidden){refreshReceipt();refreshAuto()}
+ if(!document.hidden){refreshReceipt();refreshAuto();resumePick()}
 });
 render();
 if(nativeAuto)setTimeout(()=>{if(!document.hidden&&home&&!tab&&api.isLaunch?.())window.onFanOpen()},350);
